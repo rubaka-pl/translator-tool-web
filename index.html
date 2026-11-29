@@ -41,6 +41,10 @@
   #files div .nm { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
   #files div .dl { flex:none; padding:0 7px; line-height:22px; border-radius:7px; background:var(--acc); color:#fff !important; font-weight:800; font-size:13px; opacity:.85; }
   #files div .dl:hover { opacity:1; transform:scale(1.1); }
+  #files div .pk { flex:none; margin:0 0 0 3px; cursor:pointer; accent-color:var(--acc); width:14px; height:14px; }
+  #pickBar { padding:0 16px 4px; font-size:11px; color:var(--mute); }
+  #pickBar a { color:var(--acc); cursor:pointer; text-decoration:underline dotted; margin-left:6px; }
+  #pickBar b { color:var(--acc); }
   #files div.on .dl { background:#fff; color:var(--acc) !important; }
   #files div.on .dl { opacity:.9; }
   #files div.ok::before { content:"✓ "; color:var(--mute); }
@@ -364,7 +368,7 @@
   <button id="upGo" style="width:100%;margin-top:4px" onclick="doUpload()">Загрузить перевод</button>
   <div style="font-size:11px;color:#777;margin-top:4px">Вставь текст или выбери ZIP / .json / .txt (можно несколько, в том числе главы, скачанные кнопкой ⬇ у главы). Строки сами разложатся по главам по ключам, открывать главу не нужно. Заполненные (зелёные) строки не трогаются.</div>
   <pre id="upLog" style="white-space:pre-wrap;font-size:11px;color:#555;max-height:140px;overflow:auto;margin:4px 0 0"></pre></div></details>
-  <h1>Файлы</h1><div id="files"></div><div style="padding:8px 12px;border-top:1px solid #eee"><button id="promptBtn" style="width:100%" onclick="copyPrompt()">Скопировать промпт для другой ИИ</button><button style="width:100%;margin-top:6px" onclick="downloadForMT()" title="Непереведённые строки вкладки (без «пропущено нарочно»), глоссарий, программа для LM Studio / Ollama и инструкция — одним архивом">Скачать всё для перевода моделью (ZIP)</button><button style="width:100%;margin-top:6px" onclick="downloadForMT(true)" title="То же самое, но модель перед переводом думает (thinking включён): медленнее, иногда точнее. В settings.txt think=yes, предел ответа больше">Скачать всё для перевода моделью — с размышлениями (ZIP)</button><button style="width:100%;margin-top:6px" onclick="downloadAllChapters()" title="По текстовому файлу на каждый файл вкладки: только непереведённые строки (без «пропущено нарочно»), формат как у кнопки ⬇ главы — перевод вписывается после «ru:», файлы загружаются обратно кнопкой «Загрузить перевод»">Скачать всё ZIP (по файлу на сцену)</button><button style="width:100%;margin-top:6px" onclick="downloadWholeTab()" title="Для редактора: весь перевод вкладки одним .txt — все главы и все строки (японский, перевод). Правится в блокноте, место из игры ищется Ctrl+F по русскому тексту; готовый файл грузится обратно кнопкой «Загрузить перевод», правки покажутся с ⚠ «было → стало»">Скачать весь перевод одним файлом (для редактора)</button><div id="mtLog" style="font-size:11px;color:#888;margin-top:4px"></div></div><div id="dir"style="padding:8px 12px;color:#999;font-size:11px"></div></div>
+  <h1>Файлы</h1><div id="pickBar"></div><div id="files"></div><div style="padding:8px 12px;border-top:1px solid #eee"><button id="pickDl" style="width:100%;margin-bottom:6px" onclick="downloadAllChapters(true)" disabled title="Как «Скачать всё ZIP (по файлу на сцену)», но только отмеченные галочками главы: по .txt на главу, непереведённые строки, глоссарий. Обратно — «Загрузить перевод»">Скачать отмеченные ZIP</button><button id="promptBtn" style="width:100%" onclick="copyPrompt()">Скопировать промпт для другой ИИ</button><button style="width:100%;margin-top:6px" onclick="downloadForMT()" title="Непереведённые строки вкладки (без «пропущено нарочно»), глоссарий, программа для LM Studio / Ollama и инструкция — одним архивом">Скачать всё для перевода моделью (ZIP)</button><button style="width:100%;margin-top:6px" onclick="downloadForMT(true)" title="То же самое, но модель перед переводом думает (thinking включён): медленнее, иногда точнее. В settings.txt think=yes, предел ответа больше">Скачать всё для перевода моделью — с размышлениями (ZIP)</button><button style="width:100%;margin-top:6px" onclick="downloadAllChapters()" title="По текстовому файлу на каждый файл вкладки: только непереведённые строки (без «пропущено нарочно»), формат как у кнопки ⬇ главы — перевод вписывается после «ru:», файлы загружаются обратно кнопкой «Загрузить перевод»">Скачать всё ZIP (по файлу на сцену)</button><button style="width:100%;margin-top:6px" onclick="downloadWholeTab()" title="Для редактора: весь перевод вкладки одним .txt — все главы и все строки (японский, перевод). Правится в блокноте, место из игры ищется Ctrl+F по русскому тексту; готовый файл грузится обратно кнопкой «Загрузить перевод», правки покажутся с ⚠ «было → стало»">Скачать весь перевод одним файлом (для редактора)</button><div id="mtLog" style="font-size:11px;color:#888;margin-top:4px"></div></div><div id="dir"style="padding:8px 12px;color:#999;font-size:11px"></div></div>
 <div id="main">
   <div id="top">
     <label><input type="checkbox" id="onlyTodo" checked> только без перевода</label>
@@ -756,12 +760,14 @@ const ALLCH_README = `По файлу на сцену. В каждом — то�
 2. Сохраните ответ в тот же файл (.txt, UTF-8).
 3. На сайте: «Выгрузка / загрузка» -> выбрать файлы (можно сразу много или весь ZIP) -> «Загрузить перевод».
    Пустые строки заполнятся, готовые заменятся новым переводом (с ⚠).`;
-async function downloadAllChapters() {
+async function downloadAllChapters(only = false) {   // only — только отмеченные галочками главы
   const log = m => busyLog("mtLog", m);
+  if (only && !picked.size) { log("Сначала отметь главы галочками справа от ⬇ ⬆"); return; }
   try {
     if (GIT) await flush();
     const r = GIT ? null : await (await fetch("/api/files?tab=" + encodeURIComponent(tab))).json();
-    const files = GIT ? (await ghList("imports/" + tab)).filter(x => x.name.endsWith(".json")).map(x => x.name.slice(0, -5)).sort() : r.files;
+    let files = GIT ? (await ghList("imports/" + tab)).filter(x => x.name.endsWith(".json")).map(x => x.name.slice(0, -5)).sort() : r.files;
+    if (only) files = files.filter(f => picked.has(f));
     const z = new JSZip(), dir = z.folder(tab + " - главы текстом"), ind = t => String(t || "").replace(/\r?\n/g, "\n    ");
     let n = 0, m = 0;
     for (const f of files) {
@@ -786,8 +792,8 @@ async function downloadAllChapters() {
     dir.file("README.txt", "\uFEFF" + ALLCH_README.replace(/\n/g, "\r\n"));
     log("Упаковываю…");
     const a = document.createElement("a"); a.href = URL.createObjectURL(await z.generateAsync({type: "blob"}));
-    a.download = tab + " - главы текстом.zip"; a.click();
-    log(`Готово: ${n} строк в ${m} файлах`);
+    a.download = tab + " - главы текстом" + (only ? ` (отмеченные ${files.length})` : "") + ".zip"; a.click();
+    log(`Готово: ${n} строк в ${m} файлах` + (files.length > m ? ` (в ${files.length - m} переводить нечего — их нет в архиве)` : ""));
   } catch (e) { log("Ошибка: " + (e.message || e)); }
 }
 async function downloadWholeTab() {     // редактору: все главы и все строки одним .txt; обратно — «Загрузить перевод»
@@ -858,6 +864,7 @@ function parseChapterTxt(t) {           // -> [имя главы, [{key, new, ed
   return [name, items];
 }
 
+let picked = new Set(), lastPick = null;   // отмеченные файлы (галочки в списке)
 let shownTab = null;                    // вкладка, чей список глав сейчас на экране (скелетон — только при смене вкладки)
 async function loadFiles() {
   const myTab = tab;                    // пока грузилось, могли нажать другую вкладку — тогда этот ответ уже не нужен
@@ -884,22 +891,54 @@ async function loadFiles() {
   }
   $("dir").textContent = r.dir;
   if (tab) loadGloss();
+  if (shownTab !== tab) { picked = new Set(); lastPick = null; }   // отметки — только в своей вкладке
   $("files").innerHTML = ""; shownTab = tab;
   allFiles = r.files; tabStats = {left: {...(r.left || {})}, total: {...(r.total || {})}, mt: {...(r.mt || {})}}; showAll = false;
   const a = document.createElement("div"); a.className = "all"; a.id = "allProg"; a.onclick = () => openAll(a);
   $("files").appendChild(a); updAll();
   for (const f of r.files) {
     const d = document.createElement("div"); d.dataset.f = f; d.title = f; d.onclick = () => openFile(f, d);
+    const pk = document.createElement("input"); pk.type = "checkbox"; pk.className = "pk"; pk.checked = picked.has(f);
+    pk.title = "Отметить для кнопки «Скачать отмеченные ZIP» внизу (Shift — отметить подряд)";
+    pk.onclick = e => { e.stopPropagation(); pickFile(f, pk.checked, e.shiftKey); };
     const nm = document.createElement("span"); nm.className = "nm"; nm.textContent = f; d.appendChild(nm);
     const dl = document.createElement("span"); dl.className = "dl"; dl.textContent = "⬇"; dl.title = "Скачать главу текстом (Notepad++ / VS Code), потом загрузить обратно";
     dl.onclick = e => { e.stopPropagation(); downloadChapter(f); };
     const up = document.createElement("span"); up.className = "dl"; up.textContent = "⬆"; up.title = "Загрузить исправленный файл главы обратно";
     up.onclick = e => { e.stopPropagation(); uploadChapter(f); };
-    d.appendChild(dl); d.appendChild(up);
+    d.appendChild(dl); d.appendChild(up); d.appendChild(pk);
     if (r.left && r.left[f] === 0) d.classList.add("ok");          // переводить нечего — серая
     if (r.mt && r.mt[f] > 0) d.classList.add("mt");               // есть непроверенный машинный перевод — жёлтая
     $("files").appendChild(d);
   }
+  for (const f of [...picked]) if (!r.files.includes(f)) picked.delete(f);
+  updPicked();
+}
+// ---- отметки файлов: кнопка «Скачать отмеченные ZIP» внизу (как «Скачать всё ZIP», но только эти главы) ----
+function pickFile(f, on, range) {
+  if (range && lastPick !== null && allFiles.includes(lastPick)) {
+    const a = allFiles.indexOf(lastPick), b = allFiles.indexOf(f);
+    for (const x of allFiles.slice(Math.min(a, b), Math.max(a, b) + 1)) on ? picked.add(x) : picked.delete(x);
+  } else on ? picked.add(f) : picked.delete(f);
+  lastPick = f; updPicked();
+}
+function pickSet(fs) { picked = new Set(fs); lastPick = null; updPicked(); }
+function updPicked() {
+  for (const el of $("files").children) { const c = el.querySelector && el.querySelector(".pk"); if (c) c.checked = picked.has(el.dataset.f); }
+  const bar = $("pickBar"); if (!bar) return;
+  bar.innerHTML = "";
+  const t = document.createElement("span");
+  if (picked.size) t.innerHTML = `отмечено <b>${picked.size}</b> из ${allFiles.length}`;
+  else t.textContent = allFiles.length ? "отметь галочками главы → внизу «Скачать отмеченные»" : "";
+  bar.appendChild(t);
+  const link = (txt, fn, title) => { const a = document.createElement("a"); a.textContent = txt; a.title = title; a.onclick = fn; bar.appendChild(a); };
+  if (allFiles.length) {
+    link("все", () => pickSet(allFiles), "Отметить все файлы");
+    link("непереведённые", () => pickSet(allFiles.filter(f => (tabStats.left[f] ?? 1) > 0)), "Отметить файлы, где остались строки без перевода");
+    if (picked.size) link("снять", () => pickSet([]), "Снять все отметки");
+  }
+  const pd = $("pickDl");
+  if (pd) { pd.disabled = !picked.size; pd.textContent = picked.size ? `Скачать отмеченные ZIP (${picked.size})` : "Скачать отмеченные ZIP (отметь главы галочками)"; }
 }
 async function browse() {
   const r = await (await fetch("/api/browse", {method: "POST", body: "{}"})).json();
