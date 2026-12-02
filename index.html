@@ -57,6 +57,9 @@
   #bar i { display:block; height:100%; width:0; border-radius:99px; background:linear-gradient(90deg, var(--acc), var(--acc2), #7fd8ff); background-size:200% 100%; animation:shine 3s linear infinite; transition:width .5s; }
   #list { flex:1; overflow:auto; background:var(--panel); border-radius:22px; box-shadow:var(--shadow); padding:6px; }
   .row { display:grid; grid-template-columns:64px 80px 1fr 1fr 1fr; gap:8px; padding:8px 12px; margin:4px 2px; border-radius:14px; cursor:pointer; font-size:13px; transition:transform .12s, box-shadow .12s; }
+  #list.hasEn .row { grid-template-columns:64px 80px 1fr 1fr 1fr 1fr; }
+  #list.enNoOld .row { grid-template-columns:64px 80px 1fr 1fr 1fr; }
+  #list.hasEn .row .en, #list.enNoOld .row .en { opacity:.75; }
   .row:hover { transform:scale(1.005); box-shadow:0 2px 10px #ff6fae22; }
   .row.todo { background:var(--todo); } .row.done { background:var(--done); }
   .row.review { background:#ffc93c55 !important; } .row.review .k::after { content:" ⚠" !important; color:#d35400 !important; }
@@ -111,7 +114,7 @@
   @keyframes shine { to { background-position:-200% 0; } }
   @keyframes spark { to { transform:translate(var(--dx), var(--dy)) scale(.4) rotate(160deg); opacity:0; } }
   @media (prefers-reduced-motion: reduce) { *, *::before { animation:none !important; transition:none !important; } }
-  @media (max-width: 760px) { body { flex-direction:column; height:auto; } #side { width:auto; margin:10px 10px 0; } .row { grid-template-columns:56px 1fr; } .row span:nth-child(n+4) { grid-column:1 / -1; } }
+  @media (max-width: 760px) { body { flex-direction:column; height:auto; } #side { width:auto; margin:10px 10px 0; } .row, #list.hasEn .row, #list.enNoOld .row { grid-template-columns:56px 1fr; } .row span:nth-child(n+4) { grid-column:1 / -1; } }
 
   /* ---- тема DSBM: чёрно-серая, зерно, виньетка, готика ---- */
   :root[data-theme="dsbm"] {
@@ -387,6 +390,7 @@
   <div id="ed">
     <div class="src"><b>№ / кто</b><span id="eKey"></span></div>
     <div class="src"><b>Японский</b><span id="eJp"></span> <button onclick="cp('jp')">копировать</button></div>
+    <div class="src" id="enRow" style="display:none"><b style="width:auto;margin-right:8px">Английский</b><span id="eEn"></span> <button onclick="cp('en')">копировать</button></div>
     <div class="src"><b>Старый</b><span id="eOld"></span> <button onclick="cp('old')">копировать</button> <button onclick="oldToNew()" title="подставить старый перевод в поле «Мой перевод»; поправь и Enter">→ в мой перевод</button></div>
     <textarea id="eNew" placeholder="Мой перевод. Enter — сохранить и дальше, Shift+Enter — перенос строки"></textarea>
     <button onclick="save(true)">Сохранить и дальше (Enter)</button>
@@ -1032,12 +1036,24 @@ async function openAll(el) {
 function allTodo() {                    // [{file, doc, idx}] — индексы строк без перевода по главам
   return allData.map(({file: f, doc}) => ({file: f, doc, idx: doc.lines.map((l, i) => i).filter(i => todo(doc.lines[i], doc))})).filter(x => x.idx.length);
 }
+let EN = false, OLD = true;   // в главе есть английский (поле en) — столбец «Английский» рядом с японским и строка в редакторе;
+                              // при английском и без старого перевода столбец «Старый перевод» не показывается
+function setEn(lines) { EN = lines.some(l => l.en); OLD = !EN || lines.some(l => l.old); $("list").classList.toggle("hasEn", EN && OLD); $("list").classList.toggle("enNoOld", EN && !OLD); $("enRow").style.display = EN ? "" : "none"; }
+function cols() { return ["Ключ", "Кто", "Японский", ...(EN ? ["Английский"] : []), ...(OLD ? ["Старый перевод"] : []), "Мой перевод"]; }
+function fillRow(row, l, newText) {
+  row.innerHTML = `<span class="k"></span><span class="s"></span><span></span>` + (EN ? `<span class="en"></span>` : "") + (OLD ? `<span></span>` : "") + `<span></span>`;
+  const c = row.children; let j = 0;
+  c[j++].textContent = l.key; c[j++].textContent = l.spk || ""; c[j++].textContent = l.jp || "";
+  if (EN) c[j++].textContent = l.en || "";
+  if (OLD) c[j++].textContent = l.old || "";
+  c[j].textContent = newText;
+}
 function renderAll() {
   const box = $("list"); box.innerHTML = "";
+  const all = allTodo(); setEn(all.flatMap(x => x.doc.lines));
   const head = document.createElement("div"); head.className = "row head";
-  for (const t of ["Ключ", "Кто", "Японский", "Старый перевод", "Мой перевод"]) { const s = document.createElement("span"); s.textContent = t; head.appendChild(s); }
+  for (const t of cols()) { const s = document.createElement("span"); s.textContent = t; head.appendChild(s); }
   box.appendChild(head);
-  const all = allTodo();
   if (!all.length) { box.insertAdjacentHTML("beforeend", `<div class="row grp"><span>Во всей вкладке всё переведено 🎉</span></div>`); return; }
   for (const {file: f, doc, idx} of all) {
     const g = document.createElement("div"); g.className = "row grp"; g.title = "открыть главу";
@@ -1046,9 +1062,7 @@ function renderAll() {
     for (const i of idx) {
       const l = doc.lines[i], d = document.createElement("div");
       d.className = "row todo"; d.title = f;
-      d.innerHTML = `<span class="k"></span><span class="s"></span><span></span><span></span><span></span>`;
-      const c = d.children; c[0].textContent = l.key; c[1].textContent = l.spk || ""; c[2].textContent = l.jp || "";
-      c[3].textContent = l.old || ""; c[4].textContent = l.new || "";
+      fillRow(d, l, l.new || "");
       d.onclick = () => openChapterAt(f, i); box.appendChild(d);
     }
   }
@@ -1092,13 +1106,14 @@ async function doSearch() {
   if (run !== searchRun || !searchOn()) return;
   if (GIT) for (const [f, d] of searchDocs.map) { const ed = pending[dataPath(f)]; if (ed) for (const l of d.lines) if (l.key in ed) applyEdit(l, ed[l.key]); }
   box.innerHTML = "";
+  setEn([...searchDocs.map.values()].flatMap(d => d.lines));
   const head = document.createElement("div"); head.className = "row head";
-  for (const t of ["Ключ", "Кто", "Японский", "Старый перевод", "Мой перевод"]) { const s = document.createElement("span"); s.textContent = t; head.appendChild(s); }
+  for (const t of cols()) { const s = document.createElement("span"); s.textContent = t; head.appendChild(s); }
   box.appendChild(head);
   let total = 0, shown = 0; const LIMIT = 500;
   for (const f of allFiles) {
     const d = searchDocs.map.get(f); if (!d) continue;
-    const idx = d.lines.map((l, i) => i).filter(i => { const l = d.lines[i]; return [l.key, l.spk, l.jp, l.old, l.new].join(" ").toLowerCase().includes(q); });
+    const idx = d.lines.map((l, i) => i).filter(i => { const l = d.lines[i]; return [l.key, l.spk, l.jp, l.en, l.old, l.new].join(" ").toLowerCase().includes(q); });
     if (!idx.length) continue;
     total += idx.length;
     if (shown >= LIMIT) continue;
@@ -1109,9 +1124,7 @@ async function doSearch() {
       if (shown++ >= LIMIT) break;
       const l = d.lines[i], r = document.createElement("div");
       r.className = "row " + (l.new && !badNew(l) ? "done" : l.skip ? "skip" : todo(l) ? "todo" : ""); r.title = f;
-      r.innerHTML = `<span class="k"></span><span class="s"></span><span></span><span></span><span></span>`;
-      const c = r.children; c[0].textContent = l.key; c[1].textContent = l.spk || ""; c[2].textContent = l.jp || "";
-      c[3].textContent = l.old || ""; c[4].textContent = l.new || "";
+      fillRow(r, l, l.new || "");
       r.onclick = () => openSearchHit(f, i); box.appendChild(r);
     }
   }
@@ -1132,11 +1145,12 @@ function render() {
     if ($("onlyMT").checked) { if (!isMT(l)) return false; }
     else if ($("onlyReview").checked) { if (!l.review) return false; }
     else if ($("onlyTodo").checked && !todo(l)) return false;
-    return !q || [l.key, l.spk, l.jp, l.old, l.new].join(" ").toLowerCase().includes(q);
+    return !q || [l.key, l.spk, l.jp, l.en, l.old, l.new].join(" ").toLowerCase().includes(q);
   });
   const box = $("list"); box.innerHTML = "";
+  setEn(data.lines);
   const head = document.createElement("div"); head.className = "row head";            // подписи колонок
-  for (const t of ["Ключ", "Кто", "Японский", "Старый перевод", "Мой перевод"]) { const s = document.createElement("span"); s.textContent = t; head.appendChild(s); }
+  for (const t of cols()) { const s = document.createElement("span"); s.textContent = t; head.appendChild(s); }
   box.appendChild(head);
   const ex = data.lines.filter(todo).slice(0, 2).map(l => l.key);                      // пример JSON с ключами этой главы
   if (ex.length) $("jsonHint").textContent = "{\n" + ex.map(k => `  "${k}": "перевод строки ${k}"`).join(",\n") + "\n}";
@@ -1144,9 +1158,7 @@ function render() {
     const l = data.lines[i], d = document.createElement("div");
     d.className = "row " + (l.review && l.new ? "review" : l.new && !badNew(l) ? "done" : l.skip ? "skip" : todo(l) ? "todo" : ""); d.id = "r" + i;
     if (l.review) d.title = "⚠ " + l.review;
-    d.innerHTML = `<span class="k"></span><span class="s"></span><span></span><span></span><span></span>`;
-    const c = d.children; c[0].textContent = l.key; c[1].textContent = l.spk || ""; c[2].textContent = l.jp || "";
-    c[3].textContent = l.old || ""; c[4].textContent = l.new || (l.skip ? "— пропущено нарочно (запретная тема)" : "");
+    fillRow(d, l, l.new || (l.skip ? "— пропущено нарочно (запретная тема)" : ""));
     d.onclick = () => pick(i); box.appendChild(d);
   }
   const left = data.lines.filter(todo).length, mine = data.lines.filter(l => l.new).length;
@@ -1158,7 +1170,7 @@ function pick(i) {
   document.querySelectorAll(".row.on").forEach(x => x.classList.remove("on"));
   cur = i; if (i < 0 || !data) return;
   const l = data.lines[i];
-  $("eKey").textContent = l.key + "  " + (l.spk || "") + (l.review && l.new ? "   ⚠ " + l.review + " (проверь и сохрани)" : ""); $("eJp").textContent = l.jp || ""; $("eOld").textContent = l.old || "";
+  $("eKey").textContent = l.key + "  " + (l.spk || "") + (l.review && l.new ? "   ⚠ " + l.review + " (проверь и сохрани)" : ""); $("eJp").textContent = l.jp || ""; $("eEn").textContent = l.en || ""; $("eOld").textContent = l.old || "";
   $("eNew").value = l.new || ""; $("eNew").focus();
   const r = $("r" + i); if (r) { r.classList.add("on"); r.scrollIntoView({block: "nearest"}); }
 }
