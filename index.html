@@ -395,7 +395,7 @@
     <textarea id="eNew" placeholder="Мой перевод. Enter — сохранить и дальше, Shift+Enter — перенос строки"></textarea>
     <button onclick="save(true)">Сохранить и дальше (Enter)</button>
     <button onclick="move(-1)">← назад</button> <button onclick="move(1)">вперёд →</button>
-    <button id="mtBtn" onclick="mt(event.shiftKey)" title="машинный перевод выбранным движком в поле «Мой перевод» (не сохраняет: поправь и Enter). Alt+Enter в поле — то же. Shift+клик — сменить ключ движка">🌐 перевести</button> <select id="mtEngine" title="движок машинного перевода (и для «Перевести всю главу»)" onchange="lsSet('mtEngine', this.value)"><option value="deepl">DeepL</option><option value="google">Google</option><option value="ms">Microsoft</option><option value="mymemory">MyMemory (без ключа)</option></select>
+    <button id="mtBtn" onclick="mt(event.shiftKey)" title="машинный перевод выбранным движком в поле «Мой перевод» (не сохраняет: поправь и Enter). Alt+Enter в поле — то же. Shift+клик — сменить ключ движка">🌐 перевести</button> <select id="mtEngine" title="движок машинного перевода (и для «Перевести всю главу»)" onchange="lsSet('mtEngine', this.value)"><option value="deepl">DeepL</option><option value="google">Google</option><option value="gemini">Gemini (ключ AI Studio)</option><option value="ms">Microsoft</option><option value="mymemory">MyMemory (без ключа)</option></select>
   </div>
 </div>
 <div id="busyBar"></div>
@@ -1239,6 +1239,34 @@ const MT = {
       const j = await mtFetch("Google", "https://translation.googleapis.com/language/translate/v2?key=" + encodeURIComponent(key),
         {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({q: jps.map(toHtml), source: "ja", target: "ru", format: "html"})});
       return j.data.translations.map(x => fromHtml(x.translatedText));
+    }},
+  gemini: {name: "Gemini", batch: 25,
+    keys: [["geminiKey", "Ключ Gemini API (бесплатный, Google AI Studio).\nВзять: https://aistudio.google.com/apikey → Create API key"]],
+    async many(jps, prev, [key]) {
+      const model = lsGet("geminiModel") || "gemini-2.5-flash";      // другую модель: localStorage.geminiModel = "gemini-2.5-pro"
+      const gloss = (($("gloss") && $("gloss").value) || "").trim().slice(0, 14000);
+      const sys = "Ты литературный переводчик визуальных новелл с японского на русский. Переводи так, чтобы текст читался как написанный по-русски, " +
+        "но по смыслу, образам и тону не отличался от автора: ничего не добавляй от себя и не теряй деталей (наречия, оговорки, звукоподражания), " +
+        "сохраняй повторы и приёмы автора, время повествования как у автора, речь и обращения персонажей по глоссарию. " +
+        "Метки движка ({…}, /…/, \n) не переводи и не трогай; число переводов и порядок строк должны совпасть с исходными. " +
+        "Ответь только JSON-массивом строк: перевод строки N стоит на месте N." + (gloss ? "\n\nГЛОССАРИЙ И ПРАВИЛА:\n" + gloss : "");
+      const body = {systemInstruction: {parts: [{text: sys}]},
+        contents: [{role: "user", parts: [{text: (prev.trim() ? "КОНТЕКСТ (предыдущие реплики, не переводить):\n" + prev + "\n\n" : "") +
+          "ПЕРЕВЕДИ эти " + jps.length + " строк:\n" + JSON.stringify(jps)}]}],
+        generationConfig: {temperature: 0.4, responseMimeType: "application/json", responseSchema: {type: "ARRAY", items: {type: "STRING"}}}};
+      let j;
+      for (let tries = 0; ; tries++) {
+        try {
+          j = await mtFetch("Gemini", "https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":generateContent",
+            {method: "POST", headers: {"Content-Type": "application/json", "x-goog-api-key": key}, body: JSON.stringify(body)});
+          break;
+        } catch (e) { if (!(e instanceof MtError) || e.badKey || !/слишком часто/.test(e.message) || tries >= 2) throw e; await new Promise(r => setTimeout(r, 20000)); }
+      }
+      const c = j.candidates && j.candidates[0];
+      if (!c || !c.content) throw new MtError("Gemini: ответ пустой" + (j.promptFeedback && j.promptFeedback.blockReason ? " (" + j.promptFeedback.blockReason + ")" : c && c.finishReason ? " (" + c.finishReason + ")" : ""));
+      let out; try { out = JSON.parse(c.content.parts.map(x => x.text || "").join("")); } catch (e) { throw new MtError("Gemini: ответ не разобрался"); }
+      if (!Array.isArray(out) || out.length !== jps.length) throw new MtError("Gemini: вернул " + (Array.isArray(out) ? out.length : "?") + " строк вместо " + jps.length);
+      return out.map(x => String(x));
     }},
   ms: {name: "Microsoft", batch: 40,
     keys: [["msKey", "Ключ Microsoft Translator (Azure, уровень F0 — 2 000 000 знаков в месяц бесплатно).\nВзять: portal.azure.com → создать Translator (Pricing tier F0) → Keys and Endpoint → KEY 1"],
