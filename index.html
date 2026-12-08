@@ -1255,13 +1255,25 @@ const MT = {
           "ПЕРЕВЕДИ эти " + jps.length + " строк:\n" + JSON.stringify(jps)}]}],
         generationConfig: {temperature: 0.4, responseMimeType: "application/json", responseSchema: {type: "ARRAY", items: {type: "STRING"}}},
         safetySettings: ["HARASSMENT", "HATE_SPEECH", "SEXUALLY_EXPLICIT", "DANGEROUS_CONTENT"].map(c => ({category: "HARM_CATEGORY_" + c, threshold: "BLOCK_NONE"}))};
+      // модель перегружена (500/503), закрыта этому ключу (404) или кончился её лимит (429) — берём следующую
+      const models = [...new Set([model, "gemini-3.6-flash", "gemini-3-flash-preview", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite",
+        "gemini-3.1-pro-preview", "gemini-2.5-pro", "gemini-2.5-flash", "gemini-2.5-flash-lite"])];
       let j;
-      for (let tries = 0; ; tries++) {
-        try {
-          j = await mtFetch("Gemini", "https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(model) + ":generateContent",
-            {method: "POST", headers: {"Content-Type": "application/json", "x-goog-api-key": key}, body: JSON.stringify(body)});
-          break;
-        } catch (e) { if (!(e instanceof MtError) || e.badKey || !/слишком часто/.test(e.message) || tries >= 2) throw e; await new Promise(r => setTimeout(r, 20000)); }
+      for (let tries = 0; !j; tries++) {
+        let first, busy = false;
+        for (const name of models) {
+          try {
+            j = await mtFetch("Gemini", "https://generativelanguage.googleapis.com/v1beta/models/" + encodeURIComponent(name) + ":generateContent",
+              {method: "POST", headers: {"Content-Type": "application/json", "x-goog-api-key": key}, body: JSON.stringify(body)});
+            break;
+          } catch (e) {
+            if (!(e instanceof MtError) || e.badKey || !/слишком часто|ошибка (404|500|503)/.test(e.message)) throw e;
+            first = first || e; busy = busy || /слишком часто/.test(e.message);
+          }
+        }
+        if (j) break;
+        if (!busy || tries >= 2) throw first;                       // все отказали; лимит в минуту — подождать и пройти ещё раз
+        await new Promise(r => setTimeout(r, 20000));
       }
       const c = j.candidates && j.candidates[0];
       if (!c || !c.content) throw new MtError("Gemini: ответ пустой" + (j.promptFeedback && j.promptFeedback.blockReason ? " (" + j.promptFeedback.blockReason + ")" : c && c.finishReason ? " (" + c.finishReason + ")" : ""));
