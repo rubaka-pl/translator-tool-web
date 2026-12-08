@@ -1233,7 +1233,7 @@ const MT = {
       const j = await mtFetch("DeepL", GIT ? proxy : "/api/deepl", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify({key, params})});
       return j.translations.map(x => tags ? fromHtml(x.text) : x.text);
     }},
-  google: {name: "Google", batch: 40,
+  google: {name: "Google", batch: 40, locked: true,       // locked — перед переводом спросить пароль (mtGate)
     keys: [["googleKey", "Ключ Google Cloud Translation API (500 000 знаков в месяц бесплатно).\nВзять: console.cloud.google.com → APIs & Services: включить Cloud Translation API, потом Credentials → Create API key. Ограничь ключ этим сайтом (HTTP referrers) и только Translation API."]],
     async many(jps, prev, [key]) {
       const j = await mtFetch("Google", "https://translation.googleapis.com/language/translate/v2?key=" + encodeURIComponent(key),
@@ -1243,7 +1243,7 @@ const MT = {
   gemini: {name: "Gemini", batch: 25,
     keys: [["geminiKey", "Ключ Gemini API (бесплатный, Google AI Studio).\nВзять: https://aistudio.google.com/apikey → Create API key"]],
     async many(jps, prev, [key]) {
-      const model = lsGet("geminiModel") || "gemini-2.5-flash";      // другую модель: localStorage.geminiModel = "gemini-2.5-pro"
+      const model = lsGet("geminiModel") || "gemini-3.8-flash";      // другую модель: localStorage.geminiModel = "..." (2.5 новым ключам закрыта, 404)
       const gloss = (($("gloss") && $("gloss").value) || "").trim().slice(0, 14000);
       const sys = "Ты литературный переводчик визуальных новелл с японского на русский. Переводи так, чтобы текст читался как написанный по-русски, " +
         "но по смыслу, образам и тону не отличался от автора: ничего не добавляй от себя и не теряй деталей (наречия, оговорки, звукоподражания), " +
@@ -1253,7 +1253,8 @@ const MT = {
       const body = {systemInstruction: {parts: [{text: sys}]},
         contents: [{role: "user", parts: [{text: (prev.trim() ? "КОНТЕКСТ (предыдущие реплики, не переводить):\n" + prev + "\n\n" : "") +
           "ПЕРЕВЕДИ эти " + jps.length + " строк:\n" + JSON.stringify(jps)}]}],
-        generationConfig: {temperature: 0.4, responseMimeType: "application/json", responseSchema: {type: "ARRAY", items: {type: "STRING"}}}};
+        generationConfig: {temperature: 0.4, responseMimeType: "application/json", responseSchema: {type: "ARRAY", items: {type: "STRING"}}},
+        safetySettings: ["HARASSMENT", "HATE_SPEECH", "SEXUALLY_EXPLICIT", "DANGEROUS_CONTENT"].map(c => ({category: "HARM_CATEGORY_" + c, threshold: "BLOCK_NONE"}))};
       let j;
       for (let tries = 0; ; tries++) {
         try {
@@ -1288,6 +1289,18 @@ const MT = {
 $("mtEngine").value = MT[lsGet("mtEngine")] ? lsGet("mtEngine") : "deepl";
 const MT_LABEL = "🌐 перевести";
 let mtBusy = false;
+// Пароль перед движками с locked: защита от случайного запуска (редактором), не настоящая: страница публичная.
+// В коде только SHA-256 пароля, самого пароля здесь нет. Раз введённый пароль помнится до закрытия вкладки.
+const MT_PASS_SHA256 = "7e2d086b869b235edbfd220d02236b33ccfded44e866716fceee3bd2a7a9314c";
+async function mtGate(eng) {
+  if (!eng.locked || sessionStorage.getItem("mtUnlocked") === "1") return true;
+  const p = prompt("Перевод через " + eng.name + " защищён паролем. Пароль:");
+  if (p === null) return false;
+  let h = ""; try { h = [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(p)))].map(b => b.toString(16).padStart(2, "0")).join(""); } catch (e) {}
+  if (h !== MT_PASS_SHA256) { alert("Неверный пароль."); return false; }
+  try { sessionStorage.setItem("mtUnlocked", "1"); } catch (e) {}
+  return true;
+}
 function mtKeys(eng, reset) {          // ключи движка: из браузера, а нет — спросить; null — человек отказался
   const vals = [];
   for (const [k, msg] of eng.keys) { const v = (!reset && lsGet(k)) || askLs(k, msg); if (!v) return null; vals.push(v); }
@@ -1312,6 +1325,7 @@ async function mt(reset) {             // одна строка -> в поле �
   const eng = MT[$("mtEngine").value] || MT.deepl, at = cur, jp = data.lines[at].jp || "", btn = $("mtBtn");
   const flash = t => { btn.textContent = t; setTimeout(() => btn.textContent = MT_LABEL, 3000); };
   if (!jp.trim()) return flash("Нет японского текста");
+  if (!await mtGate(eng)) return;
   const vals = mtKeys(eng, reset); if (!vals) return;
   mtBusy = true; btn.disabled = true; btn.textContent = eng.name + "…";
   try {
@@ -1331,6 +1345,7 @@ async function mtChapter() {           // все строки главы без 
   const idx = d0.lines.map((l, i) => i).filter(i => todo(d0.lines[i]) && (d0.lines[i].jp || "").trim());
   if (!idx.length) return say("Нечего переводить");
   const chars = idx.reduce((a, i) => a + d0.lines[i].jp.length, 0);
+  if (!await mtGate(eng)) return;
   const vals = mtKeys(eng); if (!vals) return;
   if (!confirm(`Перевести ${idx.length} строк главы ${f0} (${chars.toLocaleString("ru")} знаков) через ${eng.name}?\n` +
     (eng.dayLimit && chars > eng.dayLimit ? `У ${eng.name} лимит ~${eng.dayLimit} знаков в день — переведётся только часть.\n` : "") +
