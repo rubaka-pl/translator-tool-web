@@ -557,6 +557,8 @@ async function loadData(f) {
   for (const l of d.lines) if (l.key in ed) applyEdit(l, ed[l.key]);
   return d;
 }
+// отступ абзаца «　» из японского: .trim() его срезает, а в переводе он нужен
+const withIndent = (jp, t) => t ? /^　*/.exec(jp || "")[0] + t : t;
 function mergeLocal(d, inc) {           // те же правила, что на сервере: только пустые строки, заполненные не трогаем
   if (!Array.isArray(inc)) inc = Object.entries(inc).map(([key, v]) => ({key, new: v}));
   const st = {set: 0, same: 0, kept: 0, unknown: 0, empty: 0}, by = new Map(d.lines.map(l => [l.key, l]));
@@ -566,9 +568,9 @@ function mergeLocal(d, inc) {           // те же правила, что на
     if (!l) st.unknown++;
     else if (l.skip) st.kept++;           // «пропущено нарочно» загрузка не заполняет
     else if (typeof v !== "string" || !v.trim()) st.empty++;
-    else if ((l.new || "") === v.trim().slice(0, 5000)) st.same++;
+    else if ((l.new || "") === withIndent(l.jp, v.trim().slice(0, 5000))) st.same++;
     else if (ready(l)) st.kept++;
-    else { l.new = v.trim().slice(0, 5000); delete l.review; st.set++; }
+    else { l.new = withIndent(l.jp, v.trim().slice(0, 5000)); delete l.review; st.set++; }
   }
   return st;
 }
@@ -1176,7 +1178,7 @@ function pick(i) {
 }
 async function save(next) {
   if (cur < 0) return;
-  const i = cur, v = $("eNew").value.trim();
+  const i = cur, v = withIndent(data.lines[i].jp, $("eNew").value.trim());
   data.lines[i].new = v; delete data.lines[i].review;   // сохранил руками — значит, проверено
   if (GIT) {                            // копим правки и отправляем в репозиторий через 10 секунд после последней
     (pending[dataPath(file)] ||= {})[data.lines[i].key] = v;
@@ -1248,6 +1250,8 @@ const MT = {
       const sys = "Ты литературный переводчик визуальных новелл с японского на русский. Переводи так, чтобы текст читался как написанный по-русски, " +
         "но по смыслу, образам и тону не отличался от автора: ничего не добавляй от себя и не теряй деталей (наречия, оговорки, звукоподражания), " +
         "сохраняй повторы и приёмы автора, время повествования как у автора, речь и обращения персонажей по глоссарию. " +
+        "Букву «ё» пиши везде, где она нужна. Пиши живым русским языком: без канцелярита, калек и повторов одного слова рядом. " +
+        "Следи, чтобы логика фразы не перевернулась (например, 〜以前に — «дело даже не в том»). " +
         "Метки движка ({…}, /…/, \n) не переводи и не трогай; число переводов и порядок строк должны совпасть с исходными. " +
         "Ответь только JSON-массивом строк: перевод строки N стоит на месте N." + (gloss ? "\n\nГЛОССАРИЙ И ПРАВИЛА:\n" + gloss : "");
       const body = {systemInstruction: {parts: [{text: sys}]},
@@ -1373,7 +1377,7 @@ async function mtChapter() {           // все строки главы без 
       let out;
       try { out = await eng.many(part.map(i => d0.lines[i].jp), mtPrev(d0, part[0], part[part.length - 1] - part[0] + 1), vals); }
       catch (e) { err = mtErr(eng, e); break; }
-      part.forEach((i, k) => { const t = (out[k] || "").trim(); if (t) upd[d0.lines[i].key] = t; });
+      part.forEach((i, k) => { const t = (out[k] || "").trim(); if (t) upd[d0.lines[i].key] = withIndent(d0.lines[i].jp, t); });
     }
     const keys = Object.keys(upd);
     if (keys.length) {
@@ -1739,7 +1743,7 @@ async function buildPlan(parts) {       // ничего не пишет: тол�
       const {data: d, sha} = await get(name), map = new Map(d.lines.map(l => [String(l.key), l])), changes = [], seen = new Set();
       for (const it of inc) {
         if (!it || it.key === undefined) continue;
-        const k = String(it.key), l = map.get(k), v = typeof it.new === "string" ? it.new.trim().slice(0, 5000) : "";
+        const k = String(it.key), l = map.get(k), v = typeof it.new === "string" ? withIndent(l && l.jp, it.new.trim().slice(0, 5000)) : "";
         if (!l) { cnt.unknown++; continue; }
         if (!v) { cnt.empty++; continue; }
         if ((l.new || "") === v) { cnt.same++; continue; }
