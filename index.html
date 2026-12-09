@@ -34,6 +34,7 @@
   .row.skip { opacity:.45; font-style:italic; }
   .row.grp { background:var(--on); font-weight:800; margin-top:10px; } .row.grp > span { grid-column:1 / -1; }
   #files div.all { font-weight:800; }
+  #files div.all .opusPct { color:#2f7cf6; }
   #files div.all::before { content:""; }
   #files div.ok { color:var(--mute); opacity:.65; }
   #files div.mt, #files div.ok.mt { background:#ffc93c55; opacity:1; } #files div.mt .nm::after { content:" ⚙"; color:#d35400; }
@@ -525,7 +526,8 @@ async function saveStats() {            // счётчики глав (серая
     let sha = null, cur = {}; try { const r = await ghRead(path); sha = r.sha; cur = r.data; } catch (e) {}
     const have = new Set(allFiles), only = o => Object.fromEntries(Object.entries(o).filter(([k]) => have.has(k)));
     const st = {left: only({...(cur.left || {}), ...tabStats.left}), total: only({...(cur.total || {}), ...tabStats.total}), mt: only({...(cur.mt || {}), ...tabStats.mt})};
-    if (JSON.stringify(st) === JSON.stringify({left: cur.left || {}, total: cur.total || {}, mt: cur.mt || {}})) return;
+    if (cur.opus) st.opus = cur.opus;     // счётчик «перевод Opus» пишет выгрузка (webtab.py), браузер его не меняет
+    if (JSON.stringify(st) === JSON.stringify({left: cur.left || {}, total: cur.total || {}, mt: cur.mt || {}, ...(cur.opus ? {opus: cur.opus} : {})})) return;
     const r = await ghWrite(path, st, sha, "Счётчики глав: " + tab);
     if (r.ok || (r.status !== 409 && r.status !== 422)) return;
   }
@@ -549,7 +551,7 @@ async function gitFiles() {
   const files = (await ghList("imports/" + tab)).filter(x => x.name.endsWith(".json")).map(x => x.name.slice(0, -5));
   let st = {}; try { st = (await ghRead("stats/" + tab + ".json")).data; } catch (e) {}   // {left, total} по главам (пишет выгрузка)
   const have = new Set(files), only = o => Object.fromEntries(Object.entries(o || {}).filter(([k]) => have.has(k)));   // записи про главы, которых уже нет (переименованы), не считаем
-  return {tabs, hidden, files, left: only(st.left || st), total: only(st.total), mt: only(st.mt), dir: DATA_REPO + "/imports/" + tab};
+  return {tabs, hidden, files, left: only(st.left || st), total: only(st.total), mt: only(st.mt), opus: only(st.opus), dir: DATA_REPO + "/imports/" + tab};
 }
 async function loadData(f) {
   if (!GIT) return (await fetch("/api/file/" + encodeURIComponent(f) + "?tab=" + encodeURIComponent(tab))).json();
@@ -899,7 +901,7 @@ async function loadFiles() {
   if (tab) loadGloss();
   if (shownTab !== tab) { picked = new Set(); lastPick = null; }   // отметки — только в своей вкладке
   $("files").innerHTML = ""; shownTab = tab;
-  allFiles = r.files; tabStats = {left: {...(r.left || {})}, total: {...(r.total || {})}, mt: {...(r.mt || {})}}; showAll = false;
+  allFiles = r.files; tabStats = {left: {...(r.left || {})}, total: {...(r.total || {})}, mt: {...(r.mt || {})}, opus: {...(r.opus || {})}}; showAll = false;
   const a = document.createElement("div"); a.className = "all"; a.id = "allProg"; a.onclick = () => openAll(a);
   $("files").appendChild(a); updAll();
   for (const f of r.files) {
@@ -1010,7 +1012,7 @@ function markFile() {                  // открытая глава: сера�
   }
 }
 // ---- общий прогресс вкладки: по счётчикам глав (stats), открытая глава — по живым данным ----
-let tabStats = {left: {}, total: {}, mt: {}}, showAll = false, allFiles = [];
+let tabStats = {left: {}, total: {}, mt: {}, opus: {}}, showAll = false, allFiles = [];
 function allNums() {
   const fs = Object.keys(tabStats.total); if (!fs.length) return null;
   const n = fs.reduce((a, f) => a + tabStats.total[f], 0), left = fs.reduce((a, f) => a + (tabStats.left[f] || 0), 0);
@@ -1020,6 +1022,13 @@ function updAll() {
   const a = $("allProg"); if (!a) return;
   const s = allNums();
   a.textContent = s ? `📊 Общий прогресс — ${s.p.toFixed(1)}%` : "📊 Общий прогресс";
+  // Muramasa: доля строк, переведённых заново моделью Opus с японского (stats.opus из webtab.py), синим
+  const op = tab === "Muramasa" && tabStats.opus ? Object.values(tabStats.opus).reduce((x, y) => x + y, 0) : 0;
+  if (op && s && s.n) {
+    const b = document.createElement("span"); b.className = "opusPct";
+    b.textContent = ` · Opus ${(op / s.n * 100).toFixed(1)}%`; b.title = `Переведено заново с японского (Claude Opus): ${op} строк из ${s.n}`;
+    a.appendChild(b);
+  }
   if (showAll) updBar();
 }
 let allData = [];                       // [{file, doc}] — главы, где есть что переводить (режим «Общий прогресс»)
