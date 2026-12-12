@@ -387,7 +387,7 @@
     <button id="uiBtn" onclick="uiSettings()" title="настройки: какие кнопки и блоки показывать">⚙</button>
   </div>
   <div id="list"></div>
-  <div id="mid"><button id="copyView" onclick="copyView()">Промпт + всё на экране</button> <button id="copy10" class="copyN" onclick="copyN(10, this)">Промпт + 10 строк</button> <button class="copyN" onclick="copyN(30, this)">+ 30</button> <button class="copyN" onclick="copyN(50, this)">+ 50</button> <button class="copyN" onclick="copyN(100, this)">+ 100</button> <button id="copyTodo" onclick="copyTodo()">Промпт + все непереведённые</button> <button id="oldAll" onclick="oldToNewAll()" title="во все пустые строки главы подставить старый перевод">Старый → мой (вся глава)</button> <button id="mtAll" onclick="mtChapter()" title="все строки главы без перевода — машинным переводом (движок выбран у японской строки); пишется сразу, с пометкой ⚠ — проверь фильтром «только ⚠»">🌐 Перевести всю главу</button> <button id="revBtn" onclick="showRevisions()" title="последние 10 состояний главы: посмотреть разницу и откатить">🕓 Ревизии главы</button></div>
+  <div id="mid"><button id="copyView" onclick="copyView()">Промпт + всё на экране</button> <button id="copy10" class="copyN" onclick="copyN(10, this)">Промпт + 10 строк</button> <button class="copyN" onclick="copyN(30, this)">+ 30</button> <button class="copyN" onclick="copyN(50, this)">+ 50</button> <button class="copyN" onclick="copyN(100, this)">+ 100</button> <button id="copyTodo" onclick="copyTodo()">Промпт + все непереведённые</button> <button id="oldAll" onclick="oldToNewAll()" title="во все пустые строки главы подставить старый перевод">Старый → мой (вся глава)</button> <button id="mtAll" onclick="mtChapter()" title="все строки главы без перевода — машинным переводом (движок выбран у японской строки); пишется сразу, с пометкой ⚠ — проверь фильтром «только ⚠»">🌐 Перевести всю главу</button> <button id="mtTab" onclick="mtTabAll()" title="все непереведённые строки всех глав вкладки — машинным переводом (движок выбран у японской строки, например Gemini); каждая глава пишется сразу, с пометкой ⚠. Клик во время работы — остановить">🌐 Перевести все главы</button> <button id="revBtn" onclick="showRevisions()" title="последние 10 состояний главы: посмотреть разницу и откатить">🕓 Ревизии главы</button></div>
   <div id="ed">
     <div class="src"><b>№ / кто</b><span id="eKey"></span></div>
     <div class="src"><b>Японский</b><span id="eJp"></span> <button onclick="cp('jp')">копировать</button></div>
@@ -1376,36 +1376,84 @@ async function mtChapter() {           // все строки главы без 
   if (!confirm(`Перевести ${idx.length} строк главы ${f0} (${chars.toLocaleString("ru")} знаков) через ${eng.name}?\n` +
     (eng.dayLimit && chars > eng.dayLimit ? `У ${eng.name} лимит ~${eng.dayLimit} знаков в день — переведётся только часть.\n` : "") +
     `Перевод запишется сразу, с пометкой ⚠ «машинный перевод»: проверь строки фильтром «только ⚠» — сохранённая руками строка пометку теряет.`)) return;
-  const review = "машинный перевод (" + eng.name + ")", upd = {};
-  let err = "";
-  mtBusy = true; btn.disabled = true; $("mtBtn").disabled = true;
+  mtBusy = true; btn.disabled = true; $("mtBtn").disabled = true; $("mtTab").disabled = true;
   try {
-    for (let p = 0; p < idx.length; p += eng.batch) {
-      const part = idx.slice(p, p + eng.batch);
-      say(`${eng.name}: ${p} / ${idx.length}…`, 0);
-      let out;
-      try { out = await eng.many(part.map(i => d0.lines[i].jp), mtPrev(d0, part[0], part[part.length - 1] - part[0] + 1), vals); }
-      catch (e) { err = mtErr(eng, e); break; }
-      part.forEach((i, k) => { const t = (out[k] || "").trim(); if (t) upd[d0.lines[i].key] = withIndent(d0.lines[i].jp, t); });
-    }
-    const keys = Object.keys(upd);
-    if (keys.length) {
-      say(`Сохраняю ${keys.length}…`, 0);
-      for (const l of d0.lines) if (l.key in upd) { l.new = upd[l.key]; l.review = review; }
-      if (GIT) {
-        const pd = pending[`imports/${tab0}/${f0}.json`] ||= {};
-        for (const k of keys) pd[k] = {new: upd[k], review};
-        await flush();
-      } else {
-        const r = await (await fetch("/api/upload?tab=" + encodeURIComponent(tab0), {method: "POST",
-          body: JSON.stringify({[f0]: {lines: keys.map(k => ({key: k, new: upd[k], review}))}})})).json();
-        if (!r.ok) throw new Error(r.error);
-      }
-      if (data === d0) { render(); pick(cur); } else markFile();
-    }
-    say((keys.length ? `Переведено ${keys.length} из ${idx.length}` : "Ничего не переведено") + (err ? ` · ${err}` : ""), err ? 8000 : 4000);
+    const {upd, err} = await mtRun(eng, vals, d0, idx, p => say(`${eng.name}: ${p} / ${idx.length}…`, 0));
+    const n = Object.keys(upd).length;
+    if (n) { say(`Сохраняю ${n}…`, 0); await mtSave(eng, tab0, f0, d0, upd); }
+    say((n ? `Переведено ${n} из ${idx.length}` : "Ничего не переведено") + (err ? ` · ${err}` : ""), err ? 8000 : 4000);
   } catch (e) { say("Ошибка записи: " + (e.message || e), 8000); }
-  finally { mtBusy = false; btn.disabled = false; $("mtBtn").disabled = false; }
+  finally { mtBusy = false; btn.disabled = false; $("mtBtn").disabled = false; $("mtTab").disabled = false; }
+}
+async function mtRun(eng, vals, d0, idx, progress, stop = () => false) {   // строки idx главы d0 -> {upd: {key: перевод}, err}
+  const upd = {};
+  for (let p = 0; p < idx.length; p += eng.batch) {
+    if (stop()) return {upd, err: "остановлено"};
+    const part = idx.slice(p, p + eng.batch);
+    progress(p);
+    let out;
+    try { out = await eng.many(part.map(i => d0.lines[i].jp), mtPrev(d0, part[0], part[part.length - 1] - part[0] + 1), vals); }
+    catch (e) { return {upd, err: mtErr(eng, e)}; }
+    part.forEach((i, k) => { const t = (out[k] || "").trim(); if (t) upd[d0.lines[i].key] = withIndent(d0.lines[i].jp, t); });
+  }
+  return {upd, err: ""};
+}
+async function mtSave(eng, tab0, f0, d0, upd) {   // машинный перевод главы -> в файл, с пометкой ⚠
+  const review = "машинный перевод (" + eng.name + ")", keys = Object.keys(upd);
+  for (const l of d0.lines) if (l.key in upd) { l.new = upd[l.key]; l.review = review; }
+  if (GIT) {
+    const pd = pending[`imports/${tab0}/${f0}.json`] ||= {};
+    for (const k of keys) pd[k] = {new: upd[k], review};
+    await flush();
+  } else {
+    const r = await (await fetch("/api/upload?tab=" + encodeURIComponent(tab0), {method: "POST",
+      body: JSON.stringify({[f0]: {lines: keys.map(k => ({key: k, new: upd[k], review}))}})})).json();
+    if (!r.ok) throw new Error(r.error);
+  }
+  if (tab === tab0) {
+    if (data && data !== d0 && file === f0) for (const l of data.lines) if (l.key in upd) { l.new = upd[l.key]; l.review = review; }   // эта глава открыта своей копией
+    if (data && file === f0) { render(); pick(cur); markFile(); }
+    else { setStat(f0, d0); paintFiles(); updAll(); }
+  }
+}
+let mtTabStop = false;
+async function mtTabAll() {             // все непереведённые строки всех глав вкладки -> по главе за раз, каждая сохраняется сразу
+  const btn = $("mtTab"), label = btn.dataset.label ||= btn.textContent;
+  const say = (t, ms = 3000) => { btn.textContent = t; if (ms) setTimeout(() => { if (!mtBusy) btn.textContent = label; }, ms); };
+  if (mtBusy) { if (btn.dataset.run) { mtTabStop = true; say("Останавливаю после текущей пачки…", 0); } return; }
+  if (!tab) return say("Сначала открой вкладку");
+  const eng = MT[$("mtEngine").value] || MT.deepl, tab0 = tab;
+  if (!await mtGate(eng)) return;
+  const vals = mtKeys(eng); if (!vals) return;
+  mtBusy = true; mtTabStop = false; $("mtAll").disabled = true; $("mtBtn").disabled = true;
+  try {
+    const fs = allFiles.filter(f => tabStats.left[f] !== 0).sort(), jobs = [];   // главы, где счётчик 0, не грузим
+    for (const [k, f] of fs.entries()) {
+      say(`Смотрю главы: ${k + 1} / ${fs.length}…`, 0);
+      let d; try { d = (data && file === f && tab === tab0) ? data : await loadData(f); } catch (e) { continue; }
+      const idx = d.lines.map((l, i) => i).filter(i => todo(d.lines[i], d) && (d.lines[i].jp || "").trim());
+      if (idx.length) jobs.push({f, d, idx});
+    }
+    if (tab !== tab0) return say("Вкладку сменили — отменено");
+    const lines = jobs.reduce((a, j) => a + j.idx.length, 0);
+    if (!lines) return say("Нечего переводить");
+    const chars = jobs.reduce((a, j) => a + j.idx.reduce((b, i) => b + j.d.lines[i].jp.length, 0), 0);
+    if (!confirm(`Перевести ${lines.toLocaleString("ru")} строк из ${jobs.length} глав вкладки ${tab0} (${chars.toLocaleString("ru")} знаков) через ${eng.name}?\n` +
+      (eng.dayLimit && chars > eng.dayLimit ? `У ${eng.name} лимит ~${eng.dayLimit} знаков в день — переведётся только часть.\n` : "") +
+      `Каждая глава сохраняется сразу, как переведена, с пометкой ⚠ «машинный перевод». Остановить — нажать кнопку ещё раз.\n` +
+      `Если движок выдаст ошибку (лимит, ключ), перевод остановится, а готовые главы останутся.`)) return;
+    btn.dataset.run = "1";
+    let done = 0, chDone = 0, err = "";
+    for (const [k, {f, d, idx}] of jobs.entries()) {
+      const r = await mtRun(eng, vals, d, idx, p => say(`${eng.name}: глава ${k + 1}/${jobs.length} (${f}) · ${done + p} / ${lines}… (клик — стоп)`, 0), () => mtTabStop);
+      const n = Object.keys(r.upd).length;
+      if (n) { say(`Сохраняю ${f}…`, 0); await mtSave(eng, tab0, f, d, r.upd); done += n; chDone++; }
+      if (r.err) { err = r.err; break; }
+    }
+    say(`Переведено ${done} из ${lines} строк, глав: ${chDone}` + (err ? ` · ${err}` : ""), err ? 10000 : 6000);
+    if (typeof toast === "function" && done) toast(`перевела ${done} строк в ${chDone} главах — проверь ⚠`);
+  } catch (e) { say("Ошибка: " + (e.message || e), 8000); }
+  finally { mtBusy = false; delete btn.dataset.run; $("mtAll").disabled = false; $("mtBtn").disabled = false; }
 }
 async function oldToNewAll() {         // во все строки главы без перевода — старый перевод (заполненные и пропущенные нарочно не трогаются)
   const btn = $("oldAll"), label = "Старый → мой (вся глава)";
@@ -1950,6 +1998,7 @@ const UI_BLOCKS = [
     ["copyTodo", "Промпт + все непереведённые", "#copyTodo"],
     ["oldAll", "Старый → мой (вся глава)", "#oldAll"],
     ["mtAll", "🌐 Перевести всю главу", "#mtAll"],
+    ["mtTab", "🌐 Перевести все главы", "#mtTab"],
     ["revBtn", "🕓 Ревизии главы", "#revBtn"],
   ]],
   ["Редактор строки", [
