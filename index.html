@@ -1221,7 +1221,7 @@ const unescH = s => s.replace(/&(#\d+|#x[\da-f]+|amp|lt|gt|quot|apos);/gi, (m, c
   ? String.fromCodePoint(/^#x/i.test(c) ? parseInt(c.slice(2), 16) : +c.slice(1)) : {amp: "&", lt: "<", gt: ">", quot: '"', apos: "'"}[c.toLowerCase()]);
 const toHtml = s => escH(s).replace(MT_TAG(), m => `<span translate="no" class="notranslate">${m}</span>`).replace(/\n/g, "<br>");
 const fromHtml = s => unescH(s.replace(/[ \t]*<br\s*\/?>[ \t]*/gi, "\n").replace(/<[^>]*>/g, ""));
-class MtError extends Error { constructor(msg, badKey) { super(msg); this.badKey = badKey; } }
+class MtError extends Error { constructor(msg, badKey, skip) { super(msg); this.badKey = badKey; this.skip = skip; } }   // skip — отказ из-за содержимого пачки (18+, пустой ответ): дробить пачку, а не останавливаться
 async function mtFetch(name, url, opt) {
   let r; try { r = await fetch(url, opt); } catch (e) { throw new MtError(name + ": нет связи" + (name === "DeepL" && GIT ? " с прокси (Shift+клик — поменять адрес)" : "")); }
   if (r.ok) return r.json();
@@ -1290,9 +1290,9 @@ const MT = {
         await new Promise(r => setTimeout(r, 20000));
       }
       const c = j.candidates && j.candidates[0];
-      if (!c || !c.content) throw new MtError("Gemini: ответ пустой" + (j.promptFeedback && j.promptFeedback.blockReason ? " (" + j.promptFeedback.blockReason + ")" : c && c.finishReason ? " (" + c.finishReason + ")" : ""));
-      let out; try { out = JSON.parse(c.content.parts.map(x => x.text || "").join("")); } catch (e) { throw new MtError("Gemini: ответ не разобрался"); }
-      if (!Array.isArray(out) || out.length !== jps.length) throw new MtError("Gemini: вернул " + (Array.isArray(out) ? out.length : "?") + " строк вместо " + jps.length);
+      if (!c || !c.content) throw new MtError("Gemini: ответ пустой" + (j.promptFeedback && j.promptFeedback.blockReason ? " (" + j.promptFeedback.blockReason + ")" : c && c.finishReason ? " (" + c.finishReason + ")" : ""), false, true);
+      let out; try { out = JSON.parse(c.content.parts.map(x => x.text || "").join("")); } catch (e) { throw new MtError("Gemini: ответ не разобрался", false, true); }
+      if (!Array.isArray(out) || out.length !== jps.length) throw new MtError("Gemini: вернул " + (Array.isArray(out) ? out.length : "?") + " строк вместо " + jps.length, false, true);
       return out.map(x => String(x));
     }},
   ms: {name: "Microsoft", batch: 40,
@@ -1378,25 +1378,39 @@ async function mtChapter() {           // все строки главы без 
     `Перевод запишется сразу, с пометкой ⚠ «машинный перевод»: проверь строки фильтром «только ⚠» — сохранённая руками строка пометку теряет.`)) return;
   mtBusy = true; btn.disabled = true; $("mtBtn").disabled = true; $("mtTab").disabled = true;
   try {
-    const {upd, err} = await mtRun(eng, vals, d0, idx, p => say(`${eng.name}: ${p} / ${idx.length}…`, 0));
+    const {upd, err, skipped} = await mtRun(eng, vals, d0, idx, p => say(`${eng.name}: ${p} / ${idx.length}…`, 0));
     const n = Object.keys(upd).length;
     if (n) { say(`Сохраняю ${n}…`, 0); await mtSave(eng, tab0, f0, d0, upd); }
-    say((n ? `Переведено ${n} из ${idx.length}` : "Ничего не переведено") + (err ? ` · ${err}` : ""), err ? 8000 : 4000);
+    say((n ? `Переведено ${n} из ${idx.length}` : "Ничего не переведено") + (skipped.length ? ` · пропущено (отказ движка): ${skipped.length}` : "") + (err ? ` · ${err}` : ""), err || skipped.length ? 8000 : 4000);
+    if (skipped.length) console.log("Пропущены движком:", skipped.join(", "));
   } catch (e) { say("Ошибка записи: " + (e.message || e), 8000); }
   finally { mtBusy = false; btn.disabled = false; $("mtBtn").disabled = false; $("mtTab").disabled = false; }
 }
-async function mtRun(eng, vals, d0, idx, progress, stop = () => false) {   // строки idx главы d0 -> {upd: {key: перевод}, err}
-  const upd = {};
-  for (let p = 0; p < idx.length; p += eng.batch) {
-    if (stop()) return {upd, err: "остановлено"};
-    const part = idx.slice(p, p + eng.batch);
-    progress(p);
+async function mtRun(eng, vals, d0, idx, progress, stop = () => false) {   // строки idx главы d0 -> {upd: {key: перевод}, err, skipped: [key]}
+  // Отказ из-за содержимого (Gemini блокирует 18+ и т. п.) не останавливает перевод: пачка делится пополам,
+  // пока не останется одна строка; её пропускаем, остальное переводится. err — только то, что стопорит всё (ключ, лимит, связь).
+  const upd = {}, skipped = [];
+  let done = 0;
+  async function go(part) {
     let out;
     try { out = await eng.many(part.map(i => d0.lines[i].jp), mtPrev(d0, part[0], part[part.length - 1] - part[0] + 1), vals); }
-    catch (e) { return {upd, err: mtErr(eng, e)}; }
+    catch (e) {
+      if (!(e instanceof MtError && e.skip)) throw e;
+      if (part.length === 1) { skipped.push(d0.lines[part[0]].key); done++; return; }
+      const h = Math.ceil(part.length / 2);
+      await go(part.slice(0, h)); if (!stop()) await go(part.slice(h));
+      return;
+    }
     part.forEach((i, k) => { const t = (out[k] || "").trim(); if (t) upd[d0.lines[i].key] = withIndent(d0.lines[i].jp, t); });
+    done += part.length;
   }
-  return {upd, err: ""};
+  for (let p = 0; p < idx.length; p += eng.batch) {
+    if (stop()) return {upd, skipped, err: "остановлено"};
+    progress(done);
+    try { await go(idx.slice(p, p + eng.batch)); }
+    catch (e) { return {upd, skipped, err: mtErr(eng, e)}; }
+  }
+  return {upd, skipped, err: ""};
 }
 async function mtSave(eng, tab0, f0, d0, upd) {   // машинный перевод главы -> в файл, с пометкой ⚠
   const review = "машинный перевод (" + eng.name + ")", keys = Object.keys(upd);
@@ -1443,14 +1457,16 @@ async function mtTabAll() {             // все непереведённые �
       `Каждая глава сохраняется сразу, как переведена, с пометкой ⚠ «машинный перевод». Остановить — нажать кнопку ещё раз.\n` +
       `Если движок выдаст ошибку (лимит, ключ), перевод остановится, а готовые главы останутся.`)) return;
     btn.dataset.run = "1";
-    let done = 0, chDone = 0, err = "";
+    let done = 0, chDone = 0, err = "", skipped = [];
     for (const [k, {f, d, idx}] of jobs.entries()) {
       const r = await mtRun(eng, vals, d, idx, p => say(`${eng.name}: глава ${k + 1}/${jobs.length} (${f}) · ${done + p} / ${lines}… (клик — стоп)`, 0), () => mtTabStop);
       const n = Object.keys(r.upd).length;
       if (n) { say(`Сохраняю ${f}…`, 0); await mtSave(eng, tab0, f, d, r.upd); done += n; chDone++; }
+      for (const key of r.skipped) skipped.push(f + " " + key);
       if (r.err) { err = r.err; break; }
     }
-    say(`Переведено ${done} из ${lines} строк, глав: ${chDone}` + (err ? ` · ${err}` : ""), err ? 10000 : 6000);
+    say(`Переведено ${done} из ${lines} строк, глав: ${chDone}` + (skipped.length ? ` · пропущено (отказ движка): ${skipped.length}` : "") + (err ? ` · ${err}` : ""), err || skipped.length ? 10000 : 6000);
+    if (skipped.length) console.log("Пропущены движком: " + skipped.join(", "));
     if (typeof toast === "function" && done) toast(`перевела ${done} строк в ${chDone} главах — проверь ⚠`);
   } catch (e) { say("Ошибка: " + (e.message || e), 8000); }
   finally { mtBusy = false; delete btn.dataset.run; $("mtAll").disabled = false; $("mtBtn").disabled = false; }
