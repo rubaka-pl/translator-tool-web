@@ -95,8 +95,6 @@
   button:active { transform:translateY(2px) scale(.97); box-shadow:none; }
   button:disabled { filter:grayscale(.6); opacity:.7; cursor:wait; }
   #tabs button { background:var(--on); color:var(--ink); box-shadow:none; padding:4px 12px; }
-  .namechip { background:var(--on); color:var(--ink); box-shadow:none; padding:2px 9px; font-size:12px; font-weight:400; width:auto; }
-  :root[data-theme="dsbm"] .namechip { text-transform:none; letter-spacing:0; }
   #tabs button[style*="700"] { background:linear-gradient(135deg, var(--acc), var(--acc2)); color:#fff; }
   #ed .src button { padding:2px 10px; font-size:12px; background:var(--on); color:var(--ink); box-shadow:none; }
   details { border-radius:16px; background:#ffffff22; padding:6px 8px; }
@@ -363,8 +361,8 @@
   <div style="display:flex;gap:6px;margin-top:4px"><button id="glossSave" style="flex:1" onclick="saveGloss()">Сохранить</button><button id="glossDl" style="flex:1" onclick="downloadGloss()">Скачать</button></div>
   <div id="glossSt" style="font-size:11px;color:var(--mute);margin-top:3px"></div></div></details>
   <details id="namesBox" style="margin:8px 12px 0"><summary>Имена персонажей</summary>
-  <div style="font-size:11px;color:var(--mute);margin-top:4px">Щелчок по имени — скопировать. Берутся из глоссария вкладки (выгружает webtab.py).</div>
-  <div id="namesList" style="margin-top:4px"></div></details>
+  <div style="margin-top:6px"><textarea id="namesText" readonly style="height:120px;font-size:12px"></textarea>
+  <button style="width:100%;margin-top:4px" onclick="copyNames()">Скопировать всё</button></div></details>
   <details id="xfer" open style="margin:8px 12px 0"><summary style="cursor:pointer;font-weight:600">Выгрузка / загрузка</summary>
   <div style="margin-top:6px"><button style="width:100%" onclick="doExport()">Выгрузить вкладку (ZIP)</button>
   <div style="font-size:11px;color:var(--mute);margin-top:6px">Нужен JSON такого вида: ключ строки → перевод</div>
@@ -735,36 +733,23 @@ async function saveGloss() {
     $("glossSt").textContent = "сохранено"; if (typeof toast === "function") toast("глоссарий сохранён");
   } catch (e) { $("glossSt").textContent = "Ошибка: " + e.message; }
 }
-// ---- имена персонажей: glossary/<вкладка>.names.json {groups: [[имя, …], …], speakers: [подпись, …]} ----
+// ---- имена персонажей: glossary/<вкладка>.names.json {groups: [[имя, …], …]} — поле и «Скопировать всё» ----
 const namesPath = () => `glossary/${tab}.names.json`;
 async function loadNames() {
-  const box = $("namesList"); if (!box) return;
-  box.textContent = "загружаю…"; let d = null;
+  const box = $("namesText"); if (!box) return;
+  box.value = "загружаю…"; let d = null;
   try {
     if (GIT) { const r = await ghApi(namesPath()); if (r.ok) d = JSON.parse(b64text((await r.json()).content)); }
     else { const r = await fetch("/api/names?tab=" + encodeURIComponent(tab)); if (r.ok) d = await r.json(); }
   } catch (e) {}
-  box.textContent = "";
-  const groups = (d && d.groups) || [], spk = (d && d.speakers) || [];
-  if (!groups.length && !spk.length) { box.textContent = "для этой вкладки списка имён нет"; return; }
-  const row = arr => {
-    const div = document.createElement("div"); div.style.cssText = "display:flex;flex-wrap:wrap;gap:4px;margin:3px 0";
-    for (const n of arr) {
-      const b = document.createElement("button"); b.className = "namechip"; b.textContent = n; b.title = "скопировать";
-      b.onclick = () => copyName(n); div.appendChild(b);
-    }
-    box.appendChild(div);
-  };
-  groups.forEach(row);
-  if (spk.length) {
-    const h = document.createElement("div"); h.textContent = "Подписи говорящих";
-    h.style.cssText = "font-size:11px;color:var(--mute);margin-top:8px"; box.appendChild(h); row(spk);
-  }
+  const groups = (d && d.groups) || [];
+  box.value = groups.length ? groups.map(g => g.join(", ")).join("\n") : "";
+  box.placeholder = groups.length ? "" : "для этой вкладки списка имён нет";
 }
-async function copyName(n) {
-  try { await navigator.clipboard.writeText(n); }
-  catch (e) { const t = document.createElement("textarea"); t.value = n; document.body.appendChild(t); t.select(); document.execCommand("copy"); t.remove(); }
-  if (typeof toast === "function") toast("скопировано: " + n);
+async function copyNames() {
+  const t = $("namesText"); if (!t.value) return;
+  try { await navigator.clipboard.writeText(t.value); } catch (e) { t.select(); document.execCommand("copy"); }
+  if (typeof toast === "function") toast("имена скопированы");
 }
 function downloadGloss() {
   const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([$("gloss").value], {type: "text/plain;charset=utf-8"}));
