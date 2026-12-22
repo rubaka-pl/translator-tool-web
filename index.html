@@ -395,7 +395,7 @@
     <div class="src"><b>№ / кто</b><span id="eKey"></span></div>
     <div class="src"><b>Японский</b><span id="eJp"></span> <button onclick="cp('jp')">копировать</button></div>
     <div class="src" id="enRow" style="display:none"><b style="width:auto;margin-right:8px">Английский</b><span id="eEn"></span> <button onclick="cp('en')">копировать</button></div>
-    <div class="src"><b>Старый</b><span id="eOld"></span> <button onclick="cp('old')">копировать</button> <button onclick="oldToNew()" title="подставить старый перевод в поле «Мой перевод»; поправь и Enter">→ в мой перевод</button></div>
+    <div class="src"><b id="eOldLbl">Старый</b><span id="eOld"></span> <button onclick="cp('old')">копировать</button> <button onclick="oldToNew()" title="подставить старый перевод в поле «Мой перевод»; поправь и Enter">→ в мой перевод</button></div>
     <textarea id="eNew" placeholder="Мой перевод. Enter — сохранить и дальше, Shift+Enter — перенос строки"></textarea>
     <button onclick="save(true)">Сохранить и дальше (Enter)</button>
     <button onclick="move(-1)">← назад</button> <button onclick="move(1)">вперёд →</button>
@@ -1071,7 +1071,10 @@ function allTodo() {                    // [{file, doc, idx}] — индексы
 let EN = false, OLD = true;   // в главе есть английский (поле en) — столбец «Английский» рядом с японским и строка в редакторе;
                               // при английском и без старого перевода столбец «Старый перевод» не показывается
 function setEn(lines) { EN = lines.some(l => l.en); OLD = !EN || lines.some(l => l.old); $("list").classList.toggle("hasEn", EN && OLD); $("list").classList.toggle("enNoOld", EN && !OLD); $("enRow").style.display = EN ? "" : "none"; }
-function cols() { return ["Ключ", "Кто", "Японский", ...(EN ? ["Английский"] : []), ...(OLD ? ["Старый перевод"] : []), "Мой перевод"]; }
+// подписи столбцов для отдельных вкладок: new — чей перевод в «Мой перевод», old — что лежит в «Старый перевод»
+const TAB_COLS = {Iwaihime: {old: "МТЛ (старый перевод)", new: "Опус перевод"}};
+const colLbl = (k, d) => (TAB_COLS[tab] || {})[k] || d;
+function cols() { return ["Ключ", "Кто", "Японский", ...(EN ? ["Английский"] : []), ...(OLD ? [colLbl("old", "Старый перевод")] : []), colLbl("new", "Мой перевод")]; }
 function fillRow(row, l, newText) {
   row.innerHTML = `<span class="k"></span><span class="s"></span><span></span>` + (EN ? `<span class="en"></span>` : "") + (OLD ? `<span></span>` : "") + `<span></span>`;
   const c = row.children; let j = 0;
@@ -1202,7 +1205,7 @@ function pick(i) {
   document.querySelectorAll(".row.on").forEach(x => x.classList.remove("on"));
   cur = i; if (i < 0 || !data) return;
   const l = data.lines[i];
-  $("eKey").textContent = l.key + "  " + (l.spk || "") + (l.review && l.new ? "   ⚠ " + l.review + " (проверь и сохрани)" : ""); $("eJp").textContent = l.jp || ""; $("eEn").textContent = l.en || ""; $("eOld").textContent = l.old || "";
+  $("eKey").textContent = l.key + "  " + (l.spk || "") + (l.review && l.new ? "   ⚠ " + l.review + " (проверь и сохрани)" : ""); $("eJp").textContent = l.jp || ""; $("eEn").textContent = l.en || ""; $("eOld").textContent = l.old || ""; $("eOldLbl").textContent = colLbl("old", "Старый"); $("eNew").placeholder = colLbl("new", "Мой перевод") + ". Enter — сохранить и дальше, Shift+Enter — перенос строки";
   $("eNew").value = l.new || ""; $("eNew").focus();
   const r = $("r" + i); if (r) { r.classList.add("on"); r.scrollIntoView({block: "nearest"}); }
 }
