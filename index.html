@@ -351,6 +351,12 @@
   :root[data-ui] body.drawer #side { transform:none; visibility:visible; }
   :root[data-ui] body.drawer #drawerBg { display:block; position:fixed; inset:0; z-index:49; background:#0006; }
   :root[data-ui] #main { width:100%; }
+  /* лимит окна игры (fitOf): не влезает — красный фон строки и поля перевода, под полем — сколько строк и какой лимит */
+  #list .row.over { background:#ff4d4d47 !important; box-shadow:inset 4px 0 0 #e53935; }
+  #list .row.over .k::after { content:" ⛔" !important; }
+  #eNew.over { background:#ff4d4d2e !important; border-color:#e53935 !important; }
+  #eCount.lim { display:block; font-size:12px; color:var(--mute); margin:2px 0 6px; }
+  #ed #eCount.lim.bad { color:#ff5252; font-weight:800; }
   /* Фокус: одна строка крупно, соседние бледно над ней; в «Общем прогрессе» и поиске по вкладке — обычный список */
   :root[data-ui="focus"] #main, :root[data-ui="game"] #main { max-width:1040px; margin:10px auto; }
   :root[data-ui="focus"] #top, :root[data-ui="game"] #top { order:0; }
@@ -1151,6 +1157,65 @@ function setEn(lines) { EN = lines.some(l => l.en); OLD = !EN || lines.some(l =>
 // подписи столбцов для отдельных вкладок: new — чей перевод в «Мой перевод», old — что лежит в «Старый перевод»
 const TAB_COLS = {Iwaihime: {old: "МТЛ (старый перевод)", new: "Опус перевод"}};
 const colLbl = (k, d) => (TAB_COLS[tab] || {})[k] || d;
+// ---- лимиты окна игры: перенос по словам — как у сборки проекта (F:\VN\Projects\<игра>\tools\build.py), и сколько
+// строк влезает в окно. Не влезает — строка красная (в списке и в поле перевода). Ширины знаков — tools/limits_export.py.
+// «до N знаков» в поле «Кто» — лимит строки, которая встаёт на место японской (Popotan: пролог и выборы), на любой вкладке.
+const LIMIT_ADV = {"Apathy7":{" ":10,"!":12,"\"":14,"#":24,"$":22,"%":31,"&":30,"'":8,"(":15,")":15,"*":14,"+":23,",":10,"-":13,".":10,"/":13,"0":21,"1":21,"2":21,"3":21,"4":21,"5":21,"6":21,"7":21,"8":21,"9":21,":":12,";":12,"<":23,"=":23,">":23,"?":17,"@":31,"A":29,"B":26,"C":27,"D":28,"E":25,"F":23,"G":29,"H":30,"I":14,"J":20,"K":28,"L":25,"M":35,"N":30,"O":29,"P":24,"Q":29,"R":27,"S":23,"T":27,"U":29,"V":29,"W":39,"X":29,"Y":28,"Z":25,"[":16,"\\":13,"]":16,"^":19,"_":18,"`":13,"a":19,"b":21,"c":18,"d":21,"e":19,"f":14,"g":19,"h":22,"i":12,"j":11,"k":21,"l":12,"m":32,"n":22,"o":20,"p":21,"q":21,"r":16,"s":16,"t":13,"u":22,"v":21,"w":31,"x":21,"y":21,"z":18,"{":15,"|":10,"}":15,"~":22,"А":31,"Б":26,"В":26,"Г":27,"Д":31,"Е":26,"Ж":40,"З":23,"И":32,"Й":32,"К":29,"Л":31,"М":37,"Н":32,"О":29,"П":32,"Р":26,"С":27,"Т":29,"У":30,"Ф":30,"Х":31,"Ц":33,"Ч":31,"Ш":38,"Щ":38,"Ъ":33,"Ы":38,"Ь":25,"Э":28,"Ю":37,"Я":30,"а":21,"б":22,"в":21,"г":20,"д":26,"е":19,"ж":32,"з":19,"и":24,"й":24,"к":23,"л":25,"м":26,"н":24,"о":21,"п":24,"р":23,"с":20,"т":22,"у":24,"ф":31,"х":24,"ц":25,"ч":24,"ш":32,"щ":33,"ъ":26,"ы":30,"ь":21,"э":20,"ю":30,"я":23,"Ё":26,"ё":19,"«":22,"»":22,"„":20,"“":17,"”":17,"‘":10,"’":10,"—":38,"–":20,"…":34,"№":34},"JigokuSeek":{" ":4.0,"!":5.0,"\"":6.0,"#":9.0,"$":9.0,"%":13.0,"&":14.0,"'":4.0,"(":5.0,")":5.0,"*":7.0,"+":9.0,",":5.0,"-":7.0,".":4.0,"/":6.0,"0":9.0,"1":9.0,"2":9.0,"3":9.0,"4":9.0,"5":9.0,"6":9.0,"7":9.0,"8":9.0,"9":9.0,":":5.0,";":5.0,"<":9.0,"=":9.0,">":9.0,"?":8.0,"@":17.0,"A":11.0,"B":10.0,"C":10.0,"D":11.0,"E":9.0,"F":9.0,"G":11.0,"H":12.0,"I":6.0,"J":5.0,"K":10.0,"L":9.0,"M":14.0,"N":12.0,"O":12.0,"P":10.0,"Q":12.0,"R":10.0,"S":9.0,"T":10.0,"U":11.0,"V":11.0,"W":15.0,"X":11.0,"Y":10.0,"Z":10.0,"[":5.0,"\\":6.0,"]":5.0,"^":8.0,"_":7.0,"`":5.0,"a":8.0,"b":9.0,"c":7.0,"d":9.0,"e":8.0,"f":5.0,"g":8.0,"h":9.0,"i":5.0,"j":5.0,"k":8.0,"l":5.0,"m":14.0,"n":10.0,"o":9.0,"p":9.0,"q":9.0,"r":6.0,"s":7.0,"t":6.0,"u":9.0,"v":8.0,"w":12.0,"x":8.0,"y":8.0,"z":8.0,"{":6.0,"|":4.0,"}":6.0,"~":8.0,"А":11.0,"Б":10.0,"В":10.0,"Г":8.0,"Д":11.0,"Е":9.0,"Ж":15.0,"З":9.0,"И":12.0,"Й":12.0,"К":10.0,"Л":10.0,"М":14.0,"Н":12.0,"О":12.0,"П":11.0,"Р":10.0,"С":10.0,"Т":10.0,"У":11.0,"Ф":13.0,"Х":11.0,"Ц":12.0,"Ч":10.0,"Ш":15.0,"Щ":15.0,"Ъ":12.0,"Ы":14.0,"Ь":10.0,"Э":10.0,"Ю":15.0,"Я":10.0,"а":8.0,"б":9.0,"в":8.0,"г":7.0,"д":9.0,"е":8.0,"ж":12.0,"з":8.0,"и":10.0,"й":10.0,"к":9.0,"л":9.0,"м":12.0,"н":10.0,"о":9.0,"п":10.0,"р":9.0,"с":7.0,"т":8.0,"у":8.0,"ф":12.0,"х":8.0,"ц":10.0,"ч":9.0,"ш":13.0,"щ":14.0,"ъ":9.0,"ы":12.0,"ь":8.0,"э":8.0,"ю":13.0,"я":8.0,"Ё":9.0,"ё":8.0,"«":8.0,"»":8.0,"„":8.0,"“":8.0,"”":8.0,"‘":5.0,"’":5.0,"—":14.0,"–":10.0,"…":14.0,"♥":11.0,"№":18.0}};
+const sumAdv = (t, s, def) => { let w = 0; for (const c of s) w += t[c] ?? def; return w; };
+const JS_TOKEN = /@%`[^`]*`[,;][a-z]\d+@|@#`[^`]*`[,;][a-z]\d+@|@#"[^"]*",[a-zA-Z]\d+@|@[A-Za-z][0-9A-Fa-f]?|@@/g;
+const JS_REPL = {"„": "«", "“": "«", "”": "»", "—": "―", "–": "－", "~": "～"};
+function jsPx(s) {                      // JigokuSeek: px() и line_px() из jigokuseek-ru/tools/build.py (PT Serif 16, японское — клетка 16)
+  let n = 0, p = 0;
+  const run = t => { for (let c of t) { c = JS_REPL[c] || c; n += c >= "\u3000" && c < "\ua000" || c >= "\uff00" && c < "\ufff0" ? 16 : LIMIT_ADV.JigokuSeek[c] ?? 16; } };
+  for (const m of s.matchAll(JS_TOKEN)) { run(s.slice(p, m.index)); n += m[0].startsWith("@%") ? 64 : m[0].startsWith("@#") ? 32 : 0; p = m.index + m[0].length; }
+  run(s.slice(p)); return n;
+}
+const GK = {rows: 5, nameRow: true, width: 48, why: "24 клетки (48 знаков) в строке, 5 строк вместе с именем",   // gunkatana-ru/tools/build.py: wrap, body_lines, check
+  skip: f => /^\d+_(ui_|sel$)/.test(f),
+  paras: t => t.replace(/\r/g, "").trim().replace(/\s*(#[^心])/g, "\n$1").split("\n").map(s => s.trim()),
+  indent: t => "«(".includes(t.trim()[0]) ? "\u3000" : "",
+  measure: s => { let n = 0; for (const c of s.replace(/%|#.|※/g, "")) n += c === "\u3000" ? 2 : 1; return n; }};
+const LIMITS = {
+  Apathy7: {rows: 3, width: 1020, why: "3 строки по 1020 px шрифта игры",                                         // apathy7-ru/tools/build.py: wrap, ru_line
+    paras: t => [t.replace(/#R([^()（）]*)[(（][^()（）]*[)）]/g, "$1").replace(/\s*\n\s*/g, " ").replace(/\u3000/g, " ").trim()],
+    indent: t => t.trim().startsWith("«") ? "\u3000" : "",
+    measure: s => sumAdv(LIMIT_ADV.Apathy7, s.replace(/#[A-Z](?:\([^()]*\))?/g, ""), 34)},
+  GunKatana: GK, "GunKatana-Tsuioku": GK,
+  JigokuSeek: {rows: 3, width: 410, why: "3 строки по 410 px (PT Serif 16)",                                      // jigokuseek-ru/tools/build.py: wrap
+    skip: f => /^\d+_SUB/i.test(f),
+    paras: t => { const ps = t.replace(/\r?\n/g, "@n").replace(/^(@n)+/, "").split("@n"); return ps.some(p => jsPx(p) > 410) ? [ps.map(p => p.trim()).join(" ")] : ps; },
+    measure: jsPx},
+  Popotan: {rows: 4, width: 52, pairs: true, why: "26 клеток (52 знака) в строке, 4 строки",                     // popotan-ru/tools/build.py: text_lines, build_exec
+    skip: f => /^\d+_prolog$/.test(f), paras: t => t.split("\n"), measure: s => s.length},
+};
+function wrapWords(para, cfg, indent) {  // жадный перенос по словам, как в сборках: строки продолжения — с отступом
+  const out = []; let cur = "";
+  for (const w of para.split(" ")) {
+    const cand = cur ? cur + " " + w : w;
+    if (!cur || cfg.measure((out.length ? indent : "") + cand) <= cfg.width) cur = cand;
+    else { out.push(cur); cur = w; }
+  }
+  out.push(cur);
+  return out.map((x, i) => i ? indent + x : x);
+}
+function fitOf(l, text, f = file) {     // -> null (лимита нет) или {over, why, lines}
+  const v = String(text ?? l.new ?? "").trim(); if (!v) return null;
+  const cfg = LIMITS[tab], m = /^до (\d+) знаков$/.exec((l.spk || "").trim());
+  if (m) {
+    const n = [...v.replace(/\n/g, "")].length, cap = +m[1], used = cfg && cfg.pairs ? Math.ceil(n / 2) * 2 : n;
+    return {over: used > cap, why: `${used} из ${cap} знаков`};
+  }
+  if (!cfg || (cfg.skip && cfg.skip(f || ""))) return null;
+  const ind = cfg.indent ? cfg.indent(v) : "";
+  const lines = cfg.paras(v).flatMap(p => wrapWords(p, cfg, ind));
+  const name = cfg.nameRow && l.spk ? 1 : 0, rows = lines.length + name;
+  return {over: rows > cfg.rows, why: `строк ${rows} из ${cfg.rows}` + (name ? " (с именем)" : ""), lines};
+}
+function markFit(row, l, f) {           // строка списка: красная, если перевод не влезает в окно игры
+  const r = l.new ? fitOf(l, l.new, f) : null;
+  if (r && r.over) { row.classList.add("over"); row.title = (row.title ? row.title + "\n" : "") + "⛔ не влезает в окно игры: " + r.why; }
+  return r && r.over;
+}
 function cols() { return ["Ключ", "Кто", "Японский", ...(EN ? ["Английский"] : []), ...(OLD ? [colLbl("old", "Старый перевод")] : []), colLbl("new", "Мой перевод")]; }
 function fillRow(row, l, newText) {
   row.innerHTML = `<span class="k"></span><span class="s"></span><span></span>` + (EN ? `<span class="en"></span>` : "") + (OLD ? `<span></span>` : "") + `<span></span>`;
@@ -1186,7 +1251,7 @@ function renderAll() {
       if (ri >= idx.length) { gi++; ri = -1; continue; }
       const i = idx[ri++], l = doc.lines[i], d = document.createElement("div");
       d.className = "row todo"; d.title = f;
-      fillRow(d, l, l.new || "");
+      fillRow(d, l, l.new || ""); markFit(d, l, f);
       d.onclick = () => openChapterAt(f, i); frag.appendChild(d); n++; shown++;
     }
     if (gi < all.length && ri >= all[gi].idx.length) { gi++; ri = -1; }
@@ -1261,7 +1326,7 @@ async function doSearch() {
       if (shown++ >= LIMIT) break;
       const l = d.lines[i], r = document.createElement("div");
       r.className = "row " + (l.new && !badNew(l) ? "done" : l.skip ? "skip" : todo(l) ? "todo" : ""); r.title = f;
-      fillRow(r, l, l.new || "");
+      fillRow(r, l, l.new || ""); markFit(r, l, f);
       r.onclick = () => openSearchHit(f, i); box.appendChild(r);
     }
   }
@@ -1298,12 +1363,14 @@ function render() {
     d.className = "row " + (l.review && l.new ? "review" : l.new && !badNew(l) ? "done" : l.skip ? "skip" : todo(l) ? "todo" : ""); d.id = "r" + i;
     if (l.review) d.title = "⚠ " + l.review;
     fillRow(d, l, l.new || (l.skip ? "— пропущено нарочно (запретная тема)" : ""));
+    markFit(d, l);
     d.onclick = () => pick(i); frag.appendChild(d);
   }
   box.appendChild(frag);
   const left = data.lines.filter(todo).length, mine = data.lines.filter(l => l.new).length;
   const rv = data.lines.filter(l => l.review && l.new).length;
-  $("st").textContent = `строк ${data.lines.length} · моих ${mine} · без перевода ${left}` + (rv ? ` · ⚠ проверить ${rv}` : "");
+  const over = data.lines.filter(l => l.new && fitOf(l)?.over).length;   // по всей главе, не только на экране
+  $("st").textContent = `строк ${data.lines.length} · моих ${mine} · без перевода ${left}` + (rv ? ` · ⚠ проверить ${rv}` : "") + (over ? ` · ⛔ не влезает ${over}` : "");
   markFile();
 }
 function pick(i) {
@@ -1858,9 +1925,14 @@ function setLayout(u) {
 }
 function toggleDrawer(on) { document.body.classList.toggle("drawer", on ?? !document.body.classList.contains("drawer")); }
 function sideLbl() { $("sideBtn").textContent = "☰ " + (tab ? tab + " · " : "") + (showAll ? "Общий прогресс" : file || "главы"); }
-function updCount() {                   // сколько знаков в переводе и в самой длинной строке окна (Shift+Enter — перенос)
-  const v = $("eNew").value, ls = v.split("\n"), mx = Math.max(...ls.map(s => s.length));
-  $("eCount").textContent = v ? `${v.length} знаков` + (ls.length > 1 ? ` · строк ${ls.length}, самая длинная ${mx}` : "") : "";
+function updCount() {                   // сколько знаков в переводе; у игр с известным лимитом окна — влезает ли (красное поле)
+  const v = $("eNew").value, ls = v.split("\n"), mx = Math.max(...ls.map(s => s.length)), e = $("eCount");
+  const l = cur >= 0 && data ? data.lines[cur] : null, fit = l && v.trim() ? fitOf(l, v) : null;
+  const lim = !!l && (!!LIMITS[tab] || /^до \d+ знаков$/.test((l.spk || "").trim()));
+  e.textContent = !v ? "" : fit ? (fit.over ? "⛔ не влезет в окно игры: " : "в окне: ") + fit.why + (fit.over && LIMITS[tab] && !/знаков$/.test(fit.why) ? ` — ${LIMITS[tab].why}` : "")
+    : `${v.length} знаков` + (ls.length > 1 ? ` · строк ${ls.length}, самая длинная ${mx}` : "");
+  e.classList.toggle("lim", lim && !!v); e.classList.toggle("bad", !!(fit && fit.over)); $("eNew").classList.toggle("over", !!(fit && fit.over));
+  e.title = fit && fit.lines ? "так сборка разобьёт строку:\n" + fit.lines.join("\n") : "";
 }
 $("eNew").addEventListener("input", updCount);
 $("ruOnly").checked = !!lsGet("ruOnly"); document.documentElement.classList.toggle("ru-only", $("ruOnly").checked);
