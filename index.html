@@ -351,9 +351,26 @@
   :root[data-ui] body.drawer #side { transform:none; visibility:visible; }
   :root[data-ui] body.drawer #drawerBg { display:block; position:fixed; inset:0; z-index:49; background:#0006; }
   :root[data-ui] #main { width:100%; }
+  /* выбор игры: кнопка с текущей вкладкой, под ней (по клику) поиск и сетка игр в две колонки */
+  #tabs .tabCur { width:100%; display:flex; align-items:center; gap:8px; text-align:left; padding:8px 12px; font-weight:800; }
+  #tabs .tabCur b { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  #tabs .tabCur i { font-style:normal; opacity:.7; transition:transform .15s; }
+  #tabs .tabCur.open i { transform:rotate(180deg); }
+  #tabs .tabPane { margin-top:6px; padding:8px; border:1px solid var(--line); border-radius:14px; }
+  #tabs .tabPane[hidden] { display:none; }
+  #tabs .tabPane input { margin:0 0 6px; padding:6px 10px; font-size:13px; }
+  #tabs .tabGrid { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:4px; max-height:46vh; overflow:auto; }
+  #tabs .tabGrid button { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; text-align:left; font-size:13px; padding:5px 10px; }
+  #tabs .tabGrid button.on { outline:2px solid var(--acc); outline-offset:-2px; }
+  #tabs .tabGrid .lbl { grid-column:1 / -1; font-size:11px; font-weight:700; color:var(--mute); text-transform:uppercase; letter-spacing:.5px; margin:6px 2px 0; }
+  #tabs .tabGrid .lbl:first-child { margin-top:0; }
+  #tabs .tabDone { width:100%; margin-top:6px; opacity:.65; font-size:12px; }
   /* лимит окна игры (fitOf): не влезает — красный фон строки и поля перевода, под полем — сколько строк и какой лимит */
   #list .row.over { background:#ff4d4d47 !important; box-shadow:inset 4px 0 0 #e53935; }
   #list .row.over .k::after { content:" ⛔" !important; }
+  #files div.over:not(.on), #files div.mt.over:not(.on), #files div.ok.over:not(.on) { background:#ff4d4d40; opacity:1; color:var(--ink); box-shadow:inset 4px 0 0 #e53935; }
+  #files div .ov { flex:none; color:#e53935; font-weight:800; font-size:12px; }
+  #files div.on .ov { color:#fff; }
   #eNew.over { background:#ff4d4d2e !important; border-color:#e53935 !important; }
   #eCount.lim { display:block; font-size:12px; color:var(--mute); margin:2px 0 6px; }
   #ed #eCount.lim.bad { color:#ff5252; font-weight:800; }
@@ -408,7 +425,7 @@
 </style>
 </head>
 <body>
-<div id="side"><div id="logo"><span class="kao">(｡•ᴗ•｡)♡</span> Шайтан-переводчик<small>переводим новеллы по любви ✧</small></div><div id="tabs" style="display:flex;gap:4px;padding:8px 8px 0;flex-wrap:wrap"></div><details id="imp" style="margin:8px 12px 0"><summary style="cursor:pointer;font-weight:600">Врата Извлечения</summary>
+<div id="side"><div id="logo"><span class="kao">(｡•ᴗ•｡)♡</span> Шайтан-переводчик<small>переводим новеллы по любви ✧</small></div><div id="tabs" style="padding:8px 10px 0"></div><details id="imp" style="margin:8px 12px 0"><summary style="cursor:pointer;font-weight:600">Врата Извлечения</summary>
   <div style="margin-top:6px"><button style="width:100%;margin-bottom:4px" onclick="browse()">Указать обитель игры…</button>
   <input id="impPath" placeholder="или вставь путь к папке игры" style="width:100%;padding:4px 6px">
   <input id="impName" placeholder="имя вкладки (необязательно)" style="width:100%;padding:4px 6px;margin-top:4px">
@@ -602,15 +619,43 @@ async function saveStats() {            // счётчики глав (серая
     const have = new Set(allFiles), only = o => Object.fromEntries(Object.entries(o).filter(([k]) => have.has(k)));
     const st = {left: only({...(cur.left || {}), ...tabStats.left}), total: only({...(cur.total || {}), ...tabStats.total}), mt: only({...(cur.mt || {}), ...tabStats.mt})};
     if (cur.opus) st.opus = cur.opus;     // счётчик «перевод Opus» пишет выгрузка (webtab.py), браузер его не меняет
-    if (JSON.stringify(st) === JSON.stringify({left: cur.left || {}, total: cur.total || {}, mt: cur.mt || {}, ...(cur.opus ? {opus: cur.opus} : {})})) return;
+    if (LIMITS[tab]) { st.over = only({...(cur.overV === LIMITS_V ? cur.over || {} : {}), ...tabStats.over}); st.overV = LIMITS_V; }   // ⛔ не влезает в окно
+    const old = {left: cur.left || {}, total: cur.total || {}, mt: cur.mt || {}, ...(cur.opus ? {opus: cur.opus} : {}), ...(st.over ? {over: cur.over || {}, overV: cur.overV} : {})};
+    if (JSON.stringify(st) === JSON.stringify(old)) return;
     const r = await ghWrite(path, st, sha, "Счётчики глав: " + tab);
     if (r.ok || (r.status !== 409 && r.status !== 422)) return;
   }
 }
 const isMT = l => !!l.new && String(l.review || "").startsWith("машинный перевод");   // кнопкой, ещё не сохранено руками
 const ready = l => !!l.new && !badNew(l) && !isMT(l);   // готовый перевод: загрузка его не трогает, выгрузки «для перевода» не берут
-function setStat(f, d) { tabStats.left[f] = d.lines.filter(l => todo(l, d)).length; tabStats.total[f] = d.lines.length; tabStats.mt[f] = d.lines.filter(isMT).length; }
-function paintFiles() { for (const el of $("files").children) if (el.dataset.f) { el.classList.toggle("ok", tabStats.left[el.dataset.f] === 0); el.classList.toggle("mt", tabStats.mt[el.dataset.f] > 0); } }
+function setStat(f, d) { tabStats.left[f] = d.lines.filter(l => todo(l, d)).length; tabStats.total[f] = d.lines.length; tabStats.mt[f] = d.lines.filter(isMT).length; if (LIMITS[tab]) tabStats.over[f] = overCount(f, d); }
+const overCount = (f, d) => d.lines.filter(l => l.new && fitOf(l, l.new, f)?.over).length;   // строк главы, которые не влезут в окно игры
+function paintFiles() {                 // список глав: серая — всё переведено, жёлтая — машинный перевод, красная ⛔N — не влезает в окно
+  for (const el of $("files").children) if (el.dataset.f) {
+    const f = el.dataset.f, n = tabStats.over[f] || 0;
+    el.classList.toggle("ok", tabStats.left[f] === 0); el.classList.toggle("mt", tabStats.mt[f] > 0); el.classList.toggle("over", n > 0);
+    let s = el.querySelector(".ov");
+    if (n && !s) { s = document.createElement("span"); s.className = "ov"; el.querySelector(".nm").after(s); }
+    if (s) { s.textContent = n ? "⛔" + n : ""; s.title = n ? `не влезает в окно игры: ${n} строк(и)` : ""; }
+  }
+}
+let overRun = 0;
+async function scanOver() {             // главы, по которым ещё нет счётчика ⛔ (или он от старых правил лимитов), — досчитать в фоне
+  if (!LIMITS[tab]) return;
+  const run = ++overRun, t = tab, need = allFiles.filter(f => tabStats.over[f] === undefined);
+  for (let i = 0; i < need.length; i += 4) {
+    if (run !== overRun || tab !== t) return;
+    await Promise.all(need.slice(i, i + 4).map(async f => {
+      try {
+        const d = (searchDocs.tab === t && searchDocs.map.get(f)) || await loadData(f);
+        if (tab !== t) return;
+        setStat(f, d); if (searchDocs.tab === t) searchDocs.map.set(f, d);
+      } catch (e) {}
+    }));
+    if (tab === t) { paintFiles(); updAll(); }
+  }
+  if (need.length && tab === t) saveStatsSoon();
+}
 window.addEventListener("beforeunload", e => { if (Object.keys(pending).length) { e.preventDefault(); e.returnValue = ""; } });
 async function syncNow() {
   if (GIT) return flush();
@@ -626,7 +671,7 @@ async function gitFiles() {
   const files = (await ghList("imports/" + tab)).filter(x => x.name.endsWith(".json")).map(x => x.name.slice(0, -5));
   let st = {}; try { st = (await ghRead("stats/" + tab + ".json")).data; } catch (e) {}   // {left, total} по главам (пишет выгрузка)
   const have = new Set(files), only = o => Object.fromEntries(Object.entries(o || {}).filter(([k]) => have.has(k)));   // записи про главы, которых уже нет (переименованы), не считаем
-  return {tabs, hidden, files, left: only(st.left || st), total: only(st.total), mt: only(st.mt), opus: only(st.opus), dir: DATA_REPO + "/imports/" + tab};
+  return {tabs, hidden, files, left: only(st.left || st), total: only(st.total), mt: only(st.mt), opus: only(st.opus), over: only(st.over), overV: st.overV, dir: DATA_REPO + "/imports/" + tab};
 }
 async function loadData(f) {
   if (!GIT) return (await fetch("/api/file/" + encodeURIComponent(f) + "?tab=" + encodeURIComponent(tab))).json();
@@ -967,6 +1012,56 @@ function parseChapterTxt(t) {           // -> [имя главы, [{key, new, ed
 
 let picked = new Set(), lastPick = null;   // отмеченные файлы (галочки в списке)
 let shownTab = null;                    // вкладка, чей список глав сейчас на экране (скелетон — только при смене вкладки)
+// ---- выбор игры (вкладки): кнопка с текущей игрой, по клику — поиск, недавние и все игры сеткой по алфавиту ----
+let tabsOpen = false;
+function renderTabs(r) {
+  const box = $("tabs"); box.innerHTML = "";
+  const done = new Set(r.hidden || []);
+  if (r.tabs.length <= 1 && !done.size) return;
+  const curB = document.createElement("button"); curB.className = "tabCur" + (tabsOpen ? " open" : "");
+  curB.title = "сменить игру (вкладку)"; curB.innerHTML = "<span>🎮</span><b></b><i>▾</i>"; curB.querySelector("b").textContent = tab || "выбрать игру";
+  const pane = document.createElement("div"); pane.className = "tabPane"; pane.hidden = !tabsOpen;
+  const q = document.createElement("input"); q.placeholder = `найти игру… (всего ${r.tabs.length})`; q.setAttribute("aria-label", "найти игру");
+  const grid = document.createElement("div"); grid.className = "tabGrid";
+  let stored = []; try { stored = JSON.parse(lsGet("recentTabs") || "[]"); } catch (e) {}
+  const recent = stored.filter(t => r.tabs.includes(t) && t !== tab).slice(0, 4);
+  const byName = (a, b) => a.localeCompare(b, "en", {numeric: true, sensitivity: "base"});   // латиница, потом кириллица
+  const go = t => {
+    lsSet("recentTabs", JSON.stringify([...new Set([t, tab, ...stored].filter(Boolean))].slice(0, 6)));   // и та, с которой ушли
+    tabsOpen = false; tab = t; file = null; data = null; $("list").innerHTML = ""; loadFiles();
+  };
+  const lbl = t => { const d = document.createElement("div"); d.className = "lbl"; d.textContent = t; grid.appendChild(d); };
+  const btn = t => {
+    const b = document.createElement("button"); b.textContent = (done.has(t) ? "✓ " : "") + t; b.title = t + (done.has(t) ? " — перевод закончен" : "");
+    b.style.fontWeight = t === tab ? "700" : "400"; if (t === tab) b.classList.add("on");
+    b.onclick = () => go(t); grid.appendChild(b); return b;
+  };
+  const fill = () => {
+    grid.innerHTML = "";
+    const f = q.value.trim().toLowerCase(), hit = r.tabs.filter(t => !f || t.toLowerCase().includes(f)).sort(byName);
+    if (!f && recent.length) { lbl("недавние"); recent.forEach(btn); lbl("все игры"); }
+    const work = hit.filter(t => !done.has(t)), fin = hit.filter(t => done.has(t));
+    work.forEach(btn);
+    if (fin.length) { lbl("готовые"); fin.forEach(btn); }
+    if (!hit.length) lbl("ничего не нашлось");
+  };
+  q.oninput = fill;
+  q.onkeydown = e => {
+    if (e.key === "Enter") { const b = grid.querySelector("button:not(.on)") || grid.querySelector("button"); if (b) b.click(); }
+    if (e.key === "Escape") { tabsOpen = false; pane.hidden = true; curB.classList.remove("open"); curB.focus(); }
+  };
+  curB.onclick = () => { tabsOpen = !tabsOpen; pane.hidden = !tabsOpen; curB.classList.toggle("open", tabsOpen); if (tabsOpen) { q.value = ""; fill(); q.focus(); } };
+  fill();
+  pane.append(q, grid);
+  if (done.size) {                      // законченные игры (hidden.json в репозитории данных) — по кнопке, с паролем
+    const b = document.createElement("button"); b.className = "tabDone";
+    b.textContent = SHOW_DONE ? "скрыть готовые ◂" : `показать готовые (${done.size}) ▸`;
+    b.title = DONE_OK ? "Законченные переводы: " + [...done].join(", ") : "Законченные переводы (по паролю)";
+    b.onclick = async () => { if (!SHOW_DONE && !await unlockDone()) return; SHOW_DONE = !SHOW_DONE; try { localStorage.setItem("showDone", SHOW_DONE ? "1" : ""); } catch (e) {} tabsOpen = true; loadFiles(); };
+    pane.appendChild(b);
+  }
+  box.append(curB, pane);
+}
 async function loadFiles() {
   const myTab = tab;                    // пока грузилось, могли нажать другую вкладку — тогда этот ответ уже не нужен
   const fresh = shownTab !== tab || !$("files").querySelector("div[data-f]");
@@ -978,23 +1073,13 @@ async function loadFiles() {
   if (myTab && tab !== myTab) return;
   if (fresh && !data) $("list").innerHTML = "";
   if (!tab) tab = r.tabs[0];
-  $("tabs").innerHTML = "";
-  if (r.tabs.length > 1) for (const t of r.tabs) {
-    const b = document.createElement("button"); b.textContent = t;
-    b.style.fontWeight = t === tab ? "700" : "400"; b.onclick = () => { tab = t; file = null; data = null; $("list").innerHTML = ""; loadFiles(); };
-    $("tabs").appendChild(b);
-  }
-  if (r.hidden && r.hidden.length) {    // законченные игры (hidden.json в репозитории данных) — по кнопке
-    const b = document.createElement("button"); b.textContent = SHOW_DONE ? "скрыть готовые ◂" : `готовые (${r.hidden.length}) ▸`;
-    b.style.opacity = ".6"; b.title = DONE_OK ? "Законченные переводы: " + r.hidden.join(", ") : "Законченные переводы (по паролю)";
-    b.onclick = async () => { if (!SHOW_DONE && !await unlockDone()) return; SHOW_DONE = !SHOW_DONE; try { localStorage.setItem("showDone", SHOW_DONE ? "1" : ""); } catch (e) {} loadFiles(); };
-    $("tabs").appendChild(b);
-  }
+  renderTabs(r);
   $("dir").textContent = r.dir;
   if (tab) { loadGloss(); loadNames(); }
   if (shownTab !== tab) { picked = new Set(); lastPick = null; }   // отметки — только в своей вкладке
   $("files").innerHTML = ""; shownTab = tab;
-  allFiles = r.files; tabStats = {left: {...(r.left || {})}, total: {...(r.total || {})}, mt: {...(r.mt || {})}, opus: {...(r.opus || {})}}; showAll = false;
+  allFiles = r.files; tabStats = {left: {...(r.left || {})}, total: {...(r.total || {})}, mt: {...(r.mt || {})}, opus: {...(r.opus || {})},
+    over: r.overV === LIMITS_V ? {...(r.over || {})} : {}}; showAll = false;   // ⛔ от старых правил лимитов — пересчитать (scanOver)
   const a = document.createElement("div"); a.className = "all"; a.id = "allProg"; a.onclick = () => openAll(a);
   $("files").appendChild(a); updAll();
   for (const f of r.files) {
@@ -1013,8 +1098,9 @@ async function loadFiles() {
     $("files").appendChild(d);
   }
   for (const f of [...picked]) if (!r.files.includes(f)) picked.delete(f);
-  updPicked();
+  updPicked(); paintFiles();
   if (window.sideLbl) sideLbl();
+  scanOver();
 }
 // ---- отметки файлов: кнопка «Скачать отмеченные ZIP» внизу (как «Скачать всё ZIP», но только эти главы) ----
 function pickFile(f, on, range) {
@@ -1100,13 +1186,15 @@ function markFile() {                  // открытая глава: сера�
   const el = [...$("files").children].find(x => x.dataset.f === file);
   if (el && data) { el.classList.toggle("ok", !data.lines.some(todo)); el.classList.toggle("mt", data.lines.some(isMT)); }
   if (data && file) {
-    const left = data.lines.filter(todo).length, was = tabStats.left[file], wasMT = tabStats.mt[file] || 0;
+    const left = data.lines.filter(todo).length, was = tabStats.left[file], wasMT = tabStats.mt[file] || 0, wasOver = tabStats.over[file];
     tabStats.left[file] = left; tabStats.total[file] = data.lines.length; tabStats.mt[file] = data.lines.filter(isMT).length; updAll();
-    if ((was !== left || wasMT !== tabStats.mt[file]) && !pending[dataPath(file)]) saveStatsSoon();   // счётчик в репозитории устарел (правки сохранит flush)
+    if (LIMITS[tab]) tabStats.over[file] = overCount(file, data);
+    paintFiles();
+    if ((was !== left || wasMT !== tabStats.mt[file] || wasOver !== tabStats.over[file]) && !pending[dataPath(file)]) saveStatsSoon();   // счётчик в репозитории устарел (правки сохранит flush)
   }
 }
 // ---- общий прогресс вкладки: по счётчикам глав (stats), открытая глава — по живым данным ----
-let tabStats = {left: {}, total: {}, mt: {}, opus: {}}, showAll = false, allFiles = [];
+let tabStats = {left: {}, total: {}, mt: {}, opus: {}, over: {}}, showAll = false, allFiles = [];
 function allNums() {
   const fs = Object.keys(tabStats.total); if (!fs.length) return null;
   const n = fs.reduce((a, f) => a + tabStats.total[f], 0), left = fs.reduce((a, f) => a + (tabStats.left[f] || 0), 0);
@@ -1160,6 +1248,7 @@ const colLbl = (k, d) => (TAB_COLS[tab] || {})[k] || d;
 // ---- лимиты окна игры: перенос по словам — как у сборки проекта (F:\VN\Projects\<игра>\tools\build.py), и сколько
 // строк влезает в окно. Не влезает — строка красная (в списке и в поле перевода). Ширины знаков — tools/limits_export.py.
 // «до N знаков» в поле «Кто» — лимит строки, которая встаёт на место японской (Popotan: пролог и выборы), на любой вкладке.
+const LIMITS_V = "2";                  // версия правил ниже: поменял модель лимита — поднять, счётчики ⛔ глав пересчитаются
 const LIMIT_ADV = {"Apathy7":{" ":10,"!":12,"\"":14,"#":24,"$":22,"%":31,"&":30,"'":8,"(":15,")":15,"*":14,"+":23,",":10,"-":13,".":10,"/":13,"0":21,"1":21,"2":21,"3":21,"4":21,"5":21,"6":21,"7":21,"8":21,"9":21,":":12,";":12,"<":23,"=":23,">":23,"?":17,"@":31,"A":29,"B":26,"C":27,"D":28,"E":25,"F":23,"G":29,"H":30,"I":14,"J":20,"K":28,"L":25,"M":35,"N":30,"O":29,"P":24,"Q":29,"R":27,"S":23,"T":27,"U":29,"V":29,"W":39,"X":29,"Y":28,"Z":25,"[":16,"\\":13,"]":16,"^":19,"_":18,"`":13,"a":19,"b":21,"c":18,"d":21,"e":19,"f":14,"g":19,"h":22,"i":12,"j":11,"k":21,"l":12,"m":32,"n":22,"o":20,"p":21,"q":21,"r":16,"s":16,"t":13,"u":22,"v":21,"w":31,"x":21,"y":21,"z":18,"{":15,"|":10,"}":15,"~":22,"А":31,"Б":26,"В":26,"Г":27,"Д":31,"Е":26,"Ж":40,"З":23,"И":32,"Й":32,"К":29,"Л":31,"М":37,"Н":32,"О":29,"П":32,"Р":26,"С":27,"Т":29,"У":30,"Ф":30,"Х":31,"Ц":33,"Ч":31,"Ш":38,"Щ":38,"Ъ":33,"Ы":38,"Ь":25,"Э":28,"Ю":37,"Я":30,"а":21,"б":22,"в":21,"г":20,"д":26,"е":19,"ж":32,"з":19,"и":24,"й":24,"к":23,"л":25,"м":26,"н":24,"о":21,"п":24,"р":23,"с":20,"т":22,"у":24,"ф":31,"х":24,"ц":25,"ч":24,"ш":32,"щ":33,"ъ":26,"ы":30,"ь":21,"э":20,"ю":30,"я":23,"Ё":26,"ё":19,"«":22,"»":22,"„":20,"“":17,"”":17,"‘":10,"’":10,"—":38,"–":20,"…":34,"№":34},"JigokuSeek":{" ":4.0,"!":5.0,"\"":6.0,"#":9.0,"$":9.0,"%":13.0,"&":14.0,"'":4.0,"(":5.0,")":5.0,"*":7.0,"+":9.0,",":5.0,"-":7.0,".":4.0,"/":6.0,"0":9.0,"1":9.0,"2":9.0,"3":9.0,"4":9.0,"5":9.0,"6":9.0,"7":9.0,"8":9.0,"9":9.0,":":5.0,";":5.0,"<":9.0,"=":9.0,">":9.0,"?":8.0,"@":17.0,"A":11.0,"B":10.0,"C":10.0,"D":11.0,"E":9.0,"F":9.0,"G":11.0,"H":12.0,"I":6.0,"J":5.0,"K":10.0,"L":9.0,"M":14.0,"N":12.0,"O":12.0,"P":10.0,"Q":12.0,"R":10.0,"S":9.0,"T":10.0,"U":11.0,"V":11.0,"W":15.0,"X":11.0,"Y":10.0,"Z":10.0,"[":5.0,"\\":6.0,"]":5.0,"^":8.0,"_":7.0,"`":5.0,"a":8.0,"b":9.0,"c":7.0,"d":9.0,"e":8.0,"f":5.0,"g":8.0,"h":9.0,"i":5.0,"j":5.0,"k":8.0,"l":5.0,"m":14.0,"n":10.0,"o":9.0,"p":9.0,"q":9.0,"r":6.0,"s":7.0,"t":6.0,"u":9.0,"v":8.0,"w":12.0,"x":8.0,"y":8.0,"z":8.0,"{":6.0,"|":4.0,"}":6.0,"~":8.0,"А":11.0,"Б":10.0,"В":10.0,"Г":8.0,"Д":11.0,"Е":9.0,"Ж":15.0,"З":9.0,"И":12.0,"Й":12.0,"К":10.0,"Л":10.0,"М":14.0,"Н":12.0,"О":12.0,"П":11.0,"Р":10.0,"С":10.0,"Т":10.0,"У":11.0,"Ф":13.0,"Х":11.0,"Ц":12.0,"Ч":10.0,"Ш":15.0,"Щ":15.0,"Ъ":12.0,"Ы":14.0,"Ь":10.0,"Э":10.0,"Ю":15.0,"Я":10.0,"а":8.0,"б":9.0,"в":8.0,"г":7.0,"д":9.0,"е":8.0,"ж":12.0,"з":8.0,"и":10.0,"й":10.0,"к":9.0,"л":9.0,"м":12.0,"н":10.0,"о":9.0,"п":10.0,"р":9.0,"с":7.0,"т":8.0,"у":8.0,"ф":12.0,"х":8.0,"ц":10.0,"ч":9.0,"ш":13.0,"щ":14.0,"ъ":9.0,"ы":12.0,"ь":8.0,"э":8.0,"ю":13.0,"я":8.0,"Ё":9.0,"ё":8.0,"«":8.0,"»":8.0,"„":8.0,"“":8.0,"”":8.0,"‘":5.0,"’":5.0,"—":14.0,"–":10.0,"…":14.0,"♥":11.0,"№":18.0}};
 const sumAdv = (t, s, def) => { let w = 0; for (const c of s) w += t[c] ?? def; return w; };
 const JS_TOKEN = /@%`[^`]*`[,;][a-z]\d+@|@#`[^`]*`[,;][a-z]\d+@|@#"[^"]*",[a-zA-Z]\d+@|@[A-Za-z][0-9A-Fa-f]?|@@/g;
