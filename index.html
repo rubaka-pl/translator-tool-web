@@ -58,6 +58,7 @@
   #bar i { display:block; height:100%; width:0; border-radius:99px; background:linear-gradient(90deg, var(--acc), var(--acc2), #7fd8ff); background-size:200% 100%; animation:shine 3s linear infinite; transition:width .5s; }
   #list { flex:1; overflow:auto; background:var(--panel); border-radius:22px; box-shadow:var(--shadow); padding:6px; }
   .row { display:grid; grid-template-columns:64px 80px 1fr 1fr 1fr; gap:8px; padding:8px 12px; margin:4px 2px; border-radius:14px; cursor:pointer; font-size:13px; transition:transform .12s, box-shadow .12s; }
+  #list > .row:not(.head):not(.sk) { content-visibility:auto; contain-intrinsic-size:auto 40px; }   /* строки за экраном браузер не раскладывает: главы в тысячи строк */
   #list.hasEn .row { grid-template-columns:64px 80px 1fr 1fr 1fr 1fr; }
   #list.enNoOld .row { grid-template-columns:64px 80px 1fr 1fr 1fr; }
   #list.hasEn .row .en, #list.enNoOld .row .en { opacity:.75; }
@@ -200,8 +201,8 @@
   :root[data-theme="dsbm"] .spark:nth-child(odd) { color:var(--pink) !important; }
 
   /* ---- выбор темы ---- */
-  #theme { font:inherit; font-weight:700; padding:5px 10px; border-radius:99px; border:2px solid var(--line); background:var(--panel); color:var(--ink); cursor:pointer; }
-  :root[data-theme="dsbm"] #theme, :root[data-theme="term"] #theme { border-radius:0; }
+  #theme, #layout { font:inherit; font-weight:700; padding:5px 10px; border-radius:99px; border:2px solid var(--line); background:var(--panel); color:var(--ink); cursor:pointer; }
+  :root[data-theme="dsbm"] #theme, :root[data-theme="term"] #theme, :root[data-theme="dsbm"] #layout, :root[data-theme="term"] #layout { border-radius:0; }
 
   /* ---- 🌴 вейпорвейв: закат, неоновая сетка, Russo One ---- */
 :root[data-theme="vapor"] { --bg1:#1a0b3d; --bg2:#3b0f5c; --panel:#1b1035d9; --line:#5b3a8c; --ink:#f3e8ff; --mute:#b49be0; --acc:#ff71ce; --acc2:#01cdfe; --done:#0f3a46; --doneInk:#05ffa1; --todo:#3a1a4a; --on:#2c1a55; --shadow:0 0 24px #ff71ce33; }
@@ -293,7 +294,7 @@
   :root[data-theme="skuf"] .row.head { background:#fff; color:#777; font-weight:600; text-transform:none; letter-spacing:0; font-family:inherit; border-bottom:1px solid #ddd; box-shadow:none; }
   :root[data-theme="skuf"] .k { font-weight:400; } :root[data-theme="skuf"] .s { color:#2a5db0; font-weight:400; }
   :root[data-theme="skuf"] #bar { height:8px; border-radius:0; background:#eee; } :root[data-theme="skuf"] #bar i { border-radius:0; background:#2a5db0; animation:none; box-shadow:none; }
-  :root[data-theme="skuf"] #theme { border-radius:2px; border:1px solid #767676; background:#fff; font-weight:400; }
+  :root[data-theme="skuf"] #theme, :root[data-theme="skuf"] #layout { border-radius:2px; border:1px solid #767676; background:#fff; font-weight:400; }
   :root[data-theme="skuf"] #jsonHint { border-radius:0; background:#f4f4f4; }
   :root[data-theme="skuf"] #toast { background:#333; color:#fff; border-radius:3px; box-shadow:none; font-weight:400; font-family:"Segoe UI", sans-serif; }
   :root[data-theme="skuf"] .spark { display:none; }
@@ -340,6 +341,65 @@
   :root[data-theme="skuf"] input[type=file] { color:#222; }
 </style>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+<style>
+  /* ---- раскладки: список «Интерфейс» рядом с темой. Классика — без data-ui. Все элементы те же, меняется только расстановка;
+     левая панель (вкладки, главы, глоссарий, выгрузка) в остальных раскладках выезжает по кнопке ☰ ---- */
+  #sideBtn, #ruOnlyL, #eSpk, #eCount, #drawerBg { display:none; }
+  :root[data-ui] #sideBtn { display:inline-block; max-width:300px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+  :root[data-ui] #side { position:fixed; left:0; top:0; bottom:0; z-index:50; width:min(360px, 92vw); height:auto; margin:0; border-radius:0 18px 18px 0;
+    background:var(--bg1); box-shadow:0 0 40px #0005; transform:translateX(-105%); visibility:hidden; transition:transform .2s, visibility .2s; }
+  :root[data-ui] body.drawer #side { transform:none; visibility:visible; }
+  :root[data-ui] body.drawer #drawerBg { display:block; position:fixed; inset:0; z-index:49; background:#0006; }
+  :root[data-ui] #main { width:100%; }
+  /* Фокус: одна строка крупно, соседние бледно над ней; в «Общем прогрессе» и поиске по вкладке — обычный список */
+  :root[data-ui="focus"] #main, :root[data-ui="game"] #main { max-width:1040px; margin:10px auto; }
+  :root[data-ui="focus"] #top, :root[data-ui="game"] #top { order:0; }
+  :root[data-ui="focus"] #list, :root[data-ui="game"] #list { order:1; }
+  :root[data-ui="focus"] #ed, :root[data-ui="game"] #ed { order:2; }
+  :root[data-ui="focus"] #mid, :root[data-ui="game"] #mid { order:3; }
+  :root[data-ui="focus"] #main:not(.multi) #list { flex:0 1 auto; max-height:34vh; }
+  :root[data-ui="focus"] #main:not(.multi) #list .row:not(.on) { opacity:.5; }
+  :root[data-ui="focus"] #main:not(.multi) #list .row.head { display:none; }
+  :root[data-ui="focus"] #ed { padding:18px 24px; }
+  :root[data-ui="focus"] #eJp { display:block; font-size:24px; line-height:1.5; margin:4px 0 2px; }
+  :root[data-ui="focus"] #eNew { height:130px; font-size:19px; }
+  :root[data-ui="focus"] #mid button, :root[data-ui="script"] #mid button { font-size:12px; padding:4px 10px; }
+  /* Сценарий и Как в игре: строка — абзац (японский над русским), а не таблица */
+  :root[data-ui="script"] #list .row.head, :root[data-ui="game"] #list .row.head { display:none; }
+  :root[data-ui="script"] #list .row:not(.head):not(.grp):not(.sk), :root[data-ui="game"] #list .row:not(.head):not(.grp):not(.sk) { grid-template-columns:auto 1fr; gap:2px 10px; }
+  :root[data-ui="script"] #list .row:not(.grp):not(.sk) > span, :root[data-ui="game"] #list .row:not(.grp):not(.sk) > span { grid-column:1 / -1; }
+  :root[data-ui="script"] #list .row:not(.grp):not(.sk) > span.k, :root[data-ui="game"] #list .row:not(.grp):not(.sk) > span.k { grid-column:1; font-size:11px; }
+  :root[data-ui="script"] #list .row:not(.grp):not(.sk) > span.s, :root[data-ui="game"] #list .row:not(.grp):not(.sk) > span.s { grid-column:2; font-size:12px; }
+  :root[data-ui="script"] #list .row:not(.grp):not(.sk) > span:nth-child(3), :root[data-ui="game"] #list .row:not(.grp):not(.sk) > span:nth-child(3) { color:var(--mute); }
+  :root[data-ui="script"] #list .row:not(.grp):not(.sk) > span:nth-child(n+4):not(:last-child), :root[data-ui="game"] #list .row:not(.grp):not(.sk) > span:nth-child(n+4):not(:last-child) { font-size:12px; font-style:italic; color:var(--mute); opacity:1; }
+  :root[data-ui="script"] #list .row:not(.grp):not(.sk) > span:nth-child(n+4):not(:last-child):empty, :root[data-ui="game"] #list .row:not(.grp):not(.sk) > span:nth-child(n+4):not(:last-child):empty { display:none; }
+  :root[data-ui="script"] #list .row:not(.grp):not(.sk) > span:nth-child(n+4):not(:last-child):not(.en)::before, :root[data-ui="game"] #list .row:not(.grp):not(.sk) > span:nth-child(n+4):not(:last-child):not(.en)::before { content:"старый: "; }
+  :root[data-ui="script"] #list .row > span.en::before, :root[data-ui="game"] #list .row > span.en::before { content:"англ.: "; }
+  :root[data-ui="script"] #list .row:not(.grp):not(.sk) > span:last-child, :root[data-ui="game"] #list .row:not(.grp):not(.sk) > span:last-child { font:17px/1.45 "PT Serif", Georgia, serif; }
+  :root[data-ui="script"] #list .row:not(.grp):not(.sk) > span:last-child:empty::before, :root[data-ui="game"] #list .row:not(.grp):not(.sk) > span:last-child:empty::before { content:"— нет перевода"; font-size:13px; font-style:italic; color:var(--mute); }
+  /* Сценарий: текст главы слева, справа панель строки (редактор) и под ней кнопки промптов и перевода */
+  @media (min-width: 900px) {
+    :root[data-ui="script"] #main { display:grid; grid-template-columns:minmax(0, 1fr) minmax(340px, 32%); grid-template-rows:auto minmax(0, 1fr) auto; }
+    :root[data-ui="script"] #top { grid-column:1 / -1; }
+    :root[data-ui="script"] #list { grid-column:1; grid-row:2 / 4; }
+    :root[data-ui="script"] #ed { grid-column:2; grid-row:2; overflow:auto; }
+    :root[data-ui="script"] #mid { grid-column:2; grid-row:3; display:flex; flex-wrap:wrap; gap:6px; text-align:left; max-height:30vh; overflow:auto; }
+    :root[data-ui="script"] #ed .src b { display:block; width:auto; }
+    :root[data-ui="script"] #eNew { height:150px; font:17px/1.45 "PT Serif", Georgia, serif; }
+  }
+  /* Как в игре: сверху лог (прошлые и следующие строки), под ним окно диалога с именем говорящего */
+  :root[data-ui="game"] #main:not(.multi) #list { flex:1 1 0; min-height:120px; }
+  :root[data-ui="game"] #main:not(.multi) #list .row:not(.on) { opacity:.6; }
+  :root[data-ui="game"] #ed { position:relative; margin-top:14px; padding:28px 26px 14px; background:#0c0e14eb; color:#e9ecf3; border:1px solid #59607a; border-radius:10px; box-shadow:0 10px 40px #0006; }
+  :root[data-ui="game"] #ed .src b, :root[data-ui="game"] #eKey { color:#8b93a7; }
+  :root[data-ui="game"] #eJp { color:#b4bbcc; }
+  :root[data-ui="game"] #eSpk:not(:empty) { display:block; position:absolute; top:-15px; left:22px; padding:3px 14px; border-radius:6px; background:var(--acc); color:#fff; font-weight:800; }
+  :root[data-ui="game"] #eNew { height:100px; background:transparent; color:#f3f4f6; border:1px dashed #59607a; font:22px/1.45 "PT Serif", Georgia, serif; }
+  :root[data-ui="game"] #eCount { display:block; font-size:12px; color:#8b93a7; text-align:right; margin:2px 0 6px; }
+  :root[data-ui="game"] #ruOnlyL { display:inline-flex; gap:4px; align-items:center; }
+  :root[data-ui="game"].ru-only #list .row:not(.grp):not(.sk) > span:nth-child(n+3):not(:last-child), :root[data-ui="game"].ru-only #ed .src:has(#eJp),
+  :root[data-ui="game"].ru-only #ed .src:has(#eOld), :root[data-ui="game"].ru-only #enRow { display:none !important; }
+</style>
 </head>
 <body>
 <div id="side"><div id="logo"><span class="kao">(｡•ᴗ•｡)♡</span> Шайтан-переводчик<small>переводим новеллы по любви ✧</small></div><div id="tabs" style="display:flex;gap:4px;padding:8px 8px 0;flex-wrap:wrap"></div><details id="imp" style="margin:8px 12px 0"><summary style="cursor:pointer;font-weight:600">Врата Извлечения</summary>
@@ -378,31 +438,37 @@
   <h1>Файлы</h1><div id="pickBar"></div><div id="files"></div><div style="padding:8px 12px;border-top:1px solid #eee"><button id="pickDl" style="width:100%;margin-bottom:6px" onclick="downloadAllChapters(true)" disabled title="Как «Скачать всё ZIP (по файлу на сцену)», но только отмеченные галочками главы: по .txt на главу, непереведённые строки, глоссарий. Обратно — «Загрузить перевод»">Скачать отмеченные ZIP</button><button id="promptBtn" style="width:100%" onclick="copyPrompt()">Скопировать промпт для другой ИИ</button><button style="width:100%;margin-top:6px" onclick="downloadForMT()" title="Непереведённые строки вкладки (без «пропущено нарочно»), глоссарий, программа для LM Studio / Ollama и инструкция — одним архивом">Скачать всё для перевода моделью (ZIP)</button><button style="width:100%;margin-top:6px" onclick="downloadForMT(true)" title="То же самое, но модель перед переводом думает (thinking включён): медленнее, иногда точнее. В settings.txt think=yes, предел ответа больше">Скачать всё для перевода моделью — с размышлениями (ZIP)</button><button style="width:100%;margin-top:6px" onclick="downloadAllChapters()" title="По текстовому файлу на каждый файл вкладки: только непереведённые строки (без «пропущено нарочно»), формат как у кнопки ⬇ главы — перевод вписывается после «ru:», файлы загружаются обратно кнопкой «Загрузить перевод»">Скачать всё ZIP (по файлу на сцену)</button><button style="width:100%;margin-top:6px" onclick="downloadWholeTab()" title="Для редактора: весь перевод вкладки одним .txt — все главы и все строки (японский, перевод). Правится в блокноте, место из игры ищется Ctrl+F по русскому тексту; готовый файл грузится обратно кнопкой «Загрузить перевод», правки покажутся с ⚠ «было → стало»">Скачать весь перевод одним файлом (для редактора)</button><div id="mtLog" style="font-size:11px;color:#888;margin-top:4px"></div></div><div id="dir"style="padding:8px 12px;color:#999;font-size:11px"></div></div>
 <div id="main">
   <div id="top">
+    <button id="sideBtn" onclick="toggleDrawer()" title="левая панель: вкладки, главы, глоссарий, выгрузка и загрузка (Esc — закрыть)">☰ главы</button>
     <label><input type="checkbox" id="onlyTodo" checked> только без перевода</label>
     <label title="строки, которые загрузка пометила как подозрительные: проверь и сохрани вручную"><input type="checkbox" id="onlyReview"> только ⚠</label>
     <label title="строки, переведённые кнопкой машинного перевода и ещё не сохранённые руками"><input type="checkbox" id="onlyMT"> машинный перевод</label>
     <input id="q" placeholder="поиск…" style="padding:4px 6px">
     <label title="искать по всем главам вкладки (по ключу, имени, японскому и обоим переводам); клик по строке открывает главу на ней"><input type="checkbox" id="qAll"> во всех главах</label>
+    <label id="ruOnlyL" title="второй проход: читать только по-русски, японский и старый перевод скрыты"><input type="checkbox" id="ruOnly"> только русский</label>
     <span id="st"></span>
     <span id="busyBadge" title="идёт загрузка или отправка"><i class="spin"></i>загрузка…</span>
     <div id="bar" title="сколько переведено в главе"><i></i></div>
     <select id="theme" title="тема" onchange="setTheme(this.value)"></select>
+    <select id="layout" title="интерфейс: как расставлены строки, редактор и панели (цвета — в теме)" onchange="setLayout(this.value)"></select>
     <button id="uiBtn" onclick="uiSettings()" title="настройки: какие кнопки и блоки показывать">⚙</button>
   </div>
   <div id="list"></div>
   <div id="mid"><button id="copyView" onclick="copyView()">Промпт + всё на экране</button> <button id="copy10" class="copyN" onclick="copyN(10, this)">Промпт + 10 строк</button> <button class="copyN" onclick="copyN(30, this)">+ 30</button> <button class="copyN" onclick="copyN(50, this)">+ 50</button> <button class="copyN" onclick="copyN(100, this)">+ 100</button> <button id="copyTodo" onclick="copyTodo()">Промпт + все непереведённые</button> <button id="oldAll" onclick="oldToNewAll()" title="во все пустые строки главы подставить старый перевод">Старый → мой (вся глава)</button> <button id="mtAll" onclick="mtChapter()" title="все строки главы без перевода — машинным переводом (движок выбран у японской строки); пишется сразу, с пометкой ⚠ — проверь фильтром «только ⚠»">🌐 Перевести всю главу</button> <button id="mtTab" onclick="mtTabAll()" title="все непереведённые строки всех глав вкладки — машинным переводом (движок выбран у японской строки, например Gemini); каждая глава пишется сразу, с пометкой ⚠. Клик во время работы — остановить">🌐 Перевести все главы</button> <button id="revBtn" onclick="showRevisions()" title="последние 10 состояний главы: посмотреть разницу и откатить">🕓 Ревизии главы</button></div>
   <div id="ed">
+    <div id="eSpk"></div>
     <div class="src"><b>№ / кто</b><span id="eKey"></span></div>
     <div class="src"><b>Японский</b><span id="eJp"></span> <button onclick="cp('jp')">копировать</button></div>
     <div class="src" id="enRow" style="display:none"><b style="width:auto;margin-right:8px">Английский</b><span id="eEn"></span> <button onclick="cp('en')">копировать</button></div>
     <div class="src"><b id="eOldLbl">Старый</b><span id="eOld"></span> <button onclick="cp('old')">копировать</button> <button onclick="oldToNew()" title="подставить старый перевод в поле «Мой перевод»; поправь и Enter">→ в мой перевод</button></div>
     <textarea id="eNew" placeholder="Мой перевод. Enter — сохранить и дальше, Shift+Enter — перенос строки"></textarea>
+    <div id="eCount"></div>
     <button onclick="save(true)">Сохранить и дальше (Enter)</button>
     <button onclick="move(-1)">← назад</button> <button onclick="move(1)">вперёд →</button>
     <button id="mtBtn" onclick="mt(event.shiftKey)" title="машинный перевод выбранным движком в поле «Мой перевод» (не сохраняет: поправь и Enter). Alt+Enter в поле — то же. Shift+клик — сменить ключ движка">🌐 перевести</button> <select id="mtEngine" title="движок машинного перевода (и для «Перевести всю главу»)" onchange="lsSet('mtEngine', this.value)"><option value="deepl">DeepL</option><option value="google">Google</option><option value="gemini">Gemini (ключ AI Studio)</option><option value="ms">Microsoft</option><option value="mymemory">MyMemory (без ключа)</option></select>
   </div>
 </div>
 <div id="busyBar"></div>
+<div id="drawerBg" onclick="toggleDrawer(false)"></div>
 <script>
 // ---- индикаторы загрузки: любой fetch включает полоску сверху и значок «загрузка…»; нажатая перед этим кнопка крутит спиннер
 const busy = {n: 0, t: null, btn: null, btnAt: 0, cur: null};
@@ -942,6 +1008,7 @@ async function loadFiles() {
   }
   for (const f of [...picked]) if (!r.files.includes(f)) picked.delete(f);
   updPicked();
+  if (window.sideLbl) sideLbl();
 }
 // ---- отметки файлов: кнопка «Скачать отмеченные ZIP» внизу (как «Скачать всё ZIP», но только эти главы) ----
 function pickFile(f, on, range) {
@@ -1052,15 +1119,25 @@ function updAll() {
   }
   if (showAll) updBar();
 }
-let allData = [];                       // [{file, doc}] — главы, где есть что переводить (режим «Общий прогресс»)
+let allData = [], allRun = 0, allObs = null;   // [{file, doc}] — главы, где есть что переводить (режим «Общий прогресс»)
 async function openAll(el) {
   document.querySelectorAll("#files div").forEach(x => x.classList.remove("on")); el.classList.add("on");
-  showAll = true; updBar();
+  showAll = true; updBar(); document.body.classList.remove("drawer"); $("main").classList.add("multi"); if (window.sideLbl) sideLbl();
   const fs = Object.keys(tabStats.left).filter(f => tabStats.left[f] > 0).sort();
   skelRows(10, `Загружаю главы с непереведёнными: 0 / ${fs.length}…`);
   allData = [];
-  for (const [k, f] of fs.entries()) { if (showAll) skelMsg(`Загружаю главы с непереведёнными: ${k + 1} / ${fs.length}…`); try { allData.push({file: f, doc: await loadData(f)}); } catch (e) {} }
-  for (const {file: f, doc} of allData) { setStat(f, doc); }
+  const run = ++allRun, got = new Map();
+  for (let i = 0; i < fs.length; i += 6) {   // по 6 глав параллельно, а не по одной: 77 глав Tsukutori грузились минуту
+    if (run !== allRun || !showAll) return;  // ушли в главу или нажали ещё раз — этот проход уже не нужен
+    await Promise.all(fs.slice(i, i + 6).map(async f => {
+      for (let t = 0; t < 2; t++) { try { got.set(f, await loadData(f)); return; } catch (e) { await new Promise(r => setTimeout(r, 400)); } }
+    }));
+    if (showAll) skelMsg(`Загружаю главы с непереведёнными: ${Math.min(i + 6, fs.length)} / ${fs.length}…`);
+  }
+  if (run !== allRun) return;
+  allData = fs.filter(f => got.has(f)).map(f => ({file: f, doc: got.get(f)}));
+  if (searchDocs.tab !== tab) searchDocs = {tab, map: new Map()};
+  for (const {file: f, doc} of allData) { setStat(f, doc); if (f !== file) searchDocs.map.set(f, doc); }   // поиску по вкладке — уже скачанные главы
   paintFiles(); saveStatsSoon();
   updAll();                             // счётчики могли устареть (допереводили после выгрузки) — по живым данным
   if (showAll) renderAll();
@@ -1089,17 +1166,41 @@ function renderAll() {
   const head = document.createElement("div"); head.className = "row head";
   for (const t of cols()) { const s = document.createElement("span"); s.textContent = t; head.appendChild(s); }
   box.appendChild(head);
+  if (allObs) { allObs.disconnect(); allObs = null; }
   if (!all.length) { box.insertAdjacentHTML("beforeend", `<div class="row grp"><span>Во всей вкладке всё переведено 🎉</span></div>`); return; }
-  for (const {file: f, doc, idx} of all) {
-    const g = document.createElement("div"); g.className = "row grp"; g.title = "открыть главу";
-    g.innerHTML = "<span></span>"; g.firstChild.textContent = `📖 ${f} — без перевода ${idx.length}`;
-    g.onclick = () => openChapterAt(f, idx[0]); box.appendChild(g);
-    for (const i of idx) {
-      const l = doc.lines[i], d = document.createElement("div");
+  // строк бывает десятки тысяч (Tsukutori — 66 тыс.): все сразу вешают браузер, поэтому пачками по ALL_STEP,
+  // следующая — когда долистал до низа или нажал «показать ещё»
+  const ALL_STEP = 300, total = all.reduce((a, x) => a + x.idx.length, 0);
+  let gi = 0, ri = -1, shown = 0;          // ri = -1: заголовок главы gi ещё не нарисован
+  const more = document.createElement("div"); more.className = "row grp more"; more.innerHTML = "<span></span>";
+  const step = () => {
+    more.remove();
+    const frag = document.createDocumentFragment(); let n = 0;
+    while (gi < all.length && n < ALL_STEP) {
+      const {file: f, doc, idx} = all[gi];
+      if (ri < 0) {
+        const g = document.createElement("div"); g.className = "row grp"; g.title = "открыть главу";
+        g.innerHTML = "<span></span>"; g.firstChild.textContent = `📖 ${f} — без перевода ${idx.length}`;
+        g.onclick = () => openChapterAt(f, idx[0]); frag.appendChild(g); ri = 0;
+      }
+      if (ri >= idx.length) { gi++; ri = -1; continue; }
+      const i = idx[ri++], l = doc.lines[i], d = document.createElement("div");
       d.className = "row todo"; d.title = f;
       fillRow(d, l, l.new || "");
-      d.onclick = () => openChapterAt(f, i); box.appendChild(d);
+      d.onclick = () => openChapterAt(f, i); frag.appendChild(d); n++; shown++;
     }
+    if (gi < all.length && ri >= all[gi].idx.length) { gi++; ri = -1; }
+    box.appendChild(frag);
+    if (gi < all.length) {
+      more.firstChild.textContent = `⬇ показать ещё ${Math.min(ALL_STEP, total - shown)} (показано ${shown} из ${total})`;
+      box.appendChild(more);
+    } else if (allObs) { allObs.disconnect(); allObs = null; }
+  };
+  more.title = "следующая пачка строк (подгружается сама, когда долистаешь)"; more.onclick = step;
+  step();
+  if (gi < all.length && "IntersectionObserver" in window) {
+    allObs = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting) && more.isConnected) step(); }, {root: box, rootMargin: "600px"});
+    allObs.observe(more);
   }
 }
 async function openChapterAt(f, i) {    // из общего списка: открыть главу на этой строке
@@ -1111,6 +1212,7 @@ async function openChapterAt(f, i) {    // из общего списка: от�
 }
 async function openFile(f, el) {
   showAll = false; $("qAll").checked = false;   // клик по главе выходит из поиска по вкладке
+  document.body.classList.remove("drawer");     // выдвижная панель глав (не классическая раскладка) — закрыть
   document.querySelectorAll("#files div").forEach(x => x.classList.remove("on")); el.classList.add("on");
   file = f;
   const sk = setTimeout(() => skelRows(12, "Загружаю главу…"), 120);
@@ -1189,13 +1291,16 @@ function render() {
   box.appendChild(head);
   const ex = data.lines.filter(todo).slice(0, 2).map(l => l.key);                      // пример JSON с ключами этой главы
   if (ex.length) $("jsonHint").textContent = "{\n" + ex.map(k => `  "${k}": "перевод строки ${k}"`).join(",\n") + "\n}";
+  if (allObs) { allObs.disconnect(); allObs = null; }
+  const frag = document.createDocumentFragment();     // одной вставкой, а не по строке в живой список
   for (const i of view) {
     const l = data.lines[i], d = document.createElement("div");
     d.className = "row " + (l.review && l.new ? "review" : l.new && !badNew(l) ? "done" : l.skip ? "skip" : todo(l) ? "todo" : ""); d.id = "r" + i;
     if (l.review) d.title = "⚠ " + l.review;
     fillRow(d, l, l.new || (l.skip ? "— пропущено нарочно (запретная тема)" : ""));
-    d.onclick = () => pick(i); box.appendChild(d);
+    d.onclick = () => pick(i); frag.appendChild(d);
   }
+  box.appendChild(frag);
   const left = data.lines.filter(todo).length, mine = data.lines.filter(l => l.new).length;
   const rv = data.lines.filter(l => l.review && l.new).length;
   $("st").textContent = `строк ${data.lines.length} · моих ${mine} · без перевода ${left}` + (rv ? ` · ⚠ проверить ${rv}` : "");
@@ -1207,7 +1312,9 @@ function pick(i) {
   const l = data.lines[i];
   $("eKey").textContent = l.key + "  " + (l.spk || "") + (l.review && l.new ? "   ⚠ " + l.review + " (проверь и сохрани)" : ""); $("eJp").textContent = l.jp || ""; $("eEn").textContent = l.en || ""; $("eOld").textContent = l.old || ""; $("eOldLbl").textContent = colLbl("old", "Старый"); $("eNew").placeholder = colLbl("new", "Мой перевод") + ". Enter — сохранить и дальше, Shift+Enter — перенос строки";
   $("eNew").value = l.new || ""; $("eNew").focus();
-  const r = $("r" + i); if (r) { r.classList.add("on"); r.scrollIntoView({block: "nearest"}); }
+  $("eSpk").textContent = l.spk || ""; if (window.updCount) updCount();   // табличка с именем и счётчик знаков (раскладка «Как в игре»)
+  const ui = document.documentElement.dataset.ui;
+  const r = $("r" + i); if (r) { r.classList.add("on"); r.scrollIntoView({block: ui === "focus" || ui === "game" ? "center" : "nearest"}); }
 }
 async function save(next) {
   if (cur < 0) return;
@@ -1719,7 +1826,7 @@ function updBar() {
   const n = data.lines.length, done = data.lines.filter(l => !todo(l)).length;
   i.style.width = (n ? done / n * 100 : 0) + "%"; $("bar").title = `переведено ${done} из ${n}`;
 }
-const _render = render; render = () => { _render(); updBar(); };
+const _render = render; render = () => { _render(); updBar(); $("main").classList.toggle("multi", showAll || searchOn()); sideLbl(); };
 $("q").oninput = render; $("onlyTodo").onchange = () => { render(); pick(view[0] ?? -1); };
 $("qAll").onchange = () => { render(); if (!searchOn()) pick(view[0] ?? -1); };
 const _save = save; save = async next => {
@@ -1739,6 +1846,27 @@ function setTheme(t) {
 }
 function toggleTheme() { setTheme(THEMES[(THEMES.indexOf(curTheme()) + 1) % THEMES.length]); }
 try { setTheme(localStorage.theme && THEMES.includes(localStorage.theme) ? localStorage.theme : curTheme()); } catch (e) { setTheme(curTheme()); }
+// ---- раскладка (список «Интерфейс»): расстановка блоков, независимо от темы; CSS — :root[data-ui=…] в <head> ----
+const LAYOUTS = {classic: "▦ Классика", focus: "◎ Фокус", script: "☰ Сценарий", game: "▭ Как в игре"};
+$("layout").innerHTML = Object.entries(LAYOUTS).map(([k, v]) => `<option value="${k}">Интерфейс: ${v}</option>`).join("");
+function setLayout(u) {
+  if (!LAYOUTS[u]) u = "classic";
+  if (u === "classic") delete document.documentElement.dataset.ui; else document.documentElement.dataset.ui = u;
+  $("layout").value = u; lsSet("layout", u === "classic" ? "" : u);
+  toggleDrawer(false);
+  const r = cur >= 0 && $("r" + cur); if (r) r.scrollIntoView({block: u === "focus" || u === "game" ? "center" : "nearest"});
+}
+function toggleDrawer(on) { document.body.classList.toggle("drawer", on ?? !document.body.classList.contains("drawer")); }
+function sideLbl() { $("sideBtn").textContent = "☰ " + (tab ? tab + " · " : "") + (showAll ? "Общий прогресс" : file || "главы"); }
+function updCount() {                   // сколько знаков в переводе и в самой длинной строке окна (Shift+Enter — перенос)
+  const v = $("eNew").value, ls = v.split("\n"), mx = Math.max(...ls.map(s => s.length));
+  $("eCount").textContent = v ? `${v.length} знаков` + (ls.length > 1 ? ` · строк ${ls.length}, самая длинная ${mx}` : "") : "";
+}
+$("eNew").addEventListener("input", updCount);
+$("ruOnly").checked = !!lsGet("ruOnly"); document.documentElement.classList.toggle("ru-only", $("ruOnly").checked);
+$("ruOnly").onchange = () => { lsSet("ruOnly", $("ruOnly").checked ? "1" : ""); document.documentElement.classList.toggle("ru-only", $("ruOnly").checked); };
+document.addEventListener("keydown", e => { if (e.key === "Escape" && document.body.classList.contains("drawer")) toggleDrawer(false); });
+setLayout(lsGet("layout"));
 </script>
 <script>
 // ===== загрузка ответа ИИ с проверкой: разбор -> план (что изменится) -> окно подтверждения -> запись =====
@@ -2031,6 +2159,7 @@ const UI_BLOCKS = [
     ["st", "Счётчик строк", "#st"],
     ["bar", "Полоса прогресса главы", "#bar"],
     ["theme", "Выбор темы", "#theme"],
+    ["layout", "Выбор интерфейса (раскладки)", "#layout"],
   ]],
   ["Кнопки над редактором", [
     ["copyView", "Промпт + всё на экране", "#copyView"],
