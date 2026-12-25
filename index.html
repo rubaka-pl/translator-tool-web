@@ -64,6 +64,7 @@
   #list.hasEn .row .en, #list.enNoOld .row .en { opacity:.75; }
   .row:hover { transform:scale(1.005); box-shadow:0 2px 10px #ff6fae22; }
   .row.todo { background:var(--todo); } .row.done { background:var(--done); }
+  .row.mask { background:#ff4fa066 !important; box-shadow:inset 4px 0 0 #ff2d8a; } .row.mask .k::after { content:" ♥" !important; color:#ff2d8a !important; font-weight:800; }
   .row.review { background:#ffc93c55 !important; } .row.review .k::after { content:" ⚠" !important; color:#d35400 !important; }
   .modal { position:fixed; inset:0; background:#000a; z-index:60; display:flex; align-items:center; justify-content:center; }
   .mbox { background:var(--bg1); color:var(--ink); width:min(1150px,95vw); max-height:90vh; display:flex; flex-direction:column; padding:14px 16px; border-radius:12px; border:1px solid var(--line); box-shadow:0 10px 40px #0006; }
@@ -546,7 +547,7 @@ const $ = id => document.getElementById(id);
 // японские знаки в моём переводе — тоже не переведено (такую строку загрузка перезаписывает)
 // {苗字}/{名前} и /立木/, /大文字/, /VAR/ — метки движка, их оставляют как есть; ok — японское оставлено нарочно
 const badNew = l => !!l.new && !l.ok && JP.test(l.new.replace(/\{[^{}]*\}|\/[^\/\n]{1,8}\//g, ""));
-const todo = (l, d = data) => !l.skip && (badNew(l) || (!l.new && (!!(d && d.foreign_old) || JP.test(l.old || "") || !(l.old || "").trim())));
+const todo = (l, d = data) => !l.skip && (!!l.mask || badNew(l) || (!l.new && (!!(d && d.foreign_old) || JP.test(l.old || "") || !(l.old || "").trim())));
 
 // ---- режим GitHub Pages: данные лежат в репозитории, читаем и пишем через API (нужен токен) ----
 const GIT = location.hostname.endsWith(".github.io");
@@ -1418,7 +1419,7 @@ async function doSearch() {
     for (const i of idx) {
       if (shown++ >= LIMIT) break;
       const l = d.lines[i], r = document.createElement("div");
-      r.className = "row " + (l.new && !badNew(l) ? "done" : l.skip ? "skip" : todo(l) ? "todo" : ""); r.title = f;
+      r.className = "row " + (l.mask ? "mask" : l.new && !badNew(l) ? "done" : l.skip ? "skip" : todo(l) ? "todo" : ""); r.title = f;
       fillRow(r, l, l.new || ""); markFit(r, l, f);
       r.onclick = () => openSearchHit(f, i); box.appendChild(r);
     }
@@ -1453,8 +1454,9 @@ function render() {
   const frag = document.createDocumentFragment();     // одной вставкой, а не по строке в живой список
   for (const i of view) {
     const l = data.lines[i], d = document.createElement("div");
-    d.className = "row " + (l.review && l.new ? "review" : l.new && !badNew(l) ? "done" : l.skip ? "skip" : todo(l) ? "todo" : ""); d.id = "r" + i;
+    d.className = "row " + (l.mask ? "mask" : l.review && l.new ? "review" : l.new && !badNew(l) ? "done" : l.skip ? "skip" : todo(l) ? "todo" : ""); d.id = "r" + i;
     if (l.review) d.title = "⚠ " + l.review;
+    if (l.mask) d.title = "♥ японский заменён (школьные слова скрыты): строка считается непереведённой, даже если перевод есть" + (d.title ? "\n" + d.title : "");
     fillRow(d, l, l.new || (l.skip ? "— пропущено нарочно (запретная тема)" : ""));
     markFit(d, l);
     d.onclick = () => pick(i); frag.appendChild(d);
